@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 
 namespace Claims.Tests.Api;
 
@@ -20,7 +21,9 @@ public sealed class ClaimsApiFactory : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
         if (!disposing) return;
-        TryDelete(() => File.Delete(_dbPath));
+        SqliteConnection.ClearAllPools();
+        foreach (var path in new[] { _dbPath, _dbPath + "-wal", _dbPath + "-shm" })
+            TryDelete(() => File.Delete(path));
         TryDelete(() => { if (Directory.Exists(_documentsPath)) Directory.Delete(_documentsPath, true); });
     }
 
