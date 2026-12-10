@@ -16,7 +16,7 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 var connectionString = builder.Configuration.GetConnectionString("Claims")
                        ?? throw new InvalidOperationException("ConnectionStrings:Claims is not configured.");
 builder.Services.AddDbContext<ClaimsDbContext>(o => o.UseSqlite(connectionString));
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<Claims.Api.Errors.DomainExceptionHandler>();
 builder.Services.AddHttpContextAccessor();
@@ -77,6 +77,7 @@ app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapAuthEndpoints();
 app.MapClaimantEndpoints();
+app.MapOfficerEndpoints();
 
 app.Run();
 

@@ -21,3 +21,13 @@ public record ClaimDetailDto(ClaimSummaryDto Summary, string PolicyNumber, DateO
     IReadOnlyList<TimelineEntryDto> Timeline);
 
 public record RespondRequest(string Response);
+
+public record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total);
+
+public record RequestInformationRequest(string Question);
+
+public record AdjustReserveRequest(decimal Amount);
+
+public record SettleRequest(decimal Amount, string? Notes);
+
+public record RejectRequest(string Reason);

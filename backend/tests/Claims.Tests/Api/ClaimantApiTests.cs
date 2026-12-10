@@ -106,4 +106,13 @@ public class ClaimantApiTests : IClassFixture<ClaimsApiFactory>
 
         Assert.Contains(detail!.Timeline, t => t.EventType == "ClaimSubmitted");
     }
+
+    [Fact]
+    public async Task Submit_with_numeric_enum_returns_400()
+    {
+        var client = await _factory.ClientForAsync("alice@claimant.demo");
+        var body = new StringContent("""{"type":99,"market":"UK"}""", System.Text.Encoding.UTF8, "application/json");
+        var response = await client.PostAsync("/api/claims", body);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }

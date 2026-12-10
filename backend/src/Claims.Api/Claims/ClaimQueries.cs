@@ -46,6 +46,33 @@ public static class ClaimQueries
             .Select(c => ToSummary(c, c.AssignedOfficerId is { } o ? names.GetValueOrDefault(o) : null, now)).ToList();
     }
 
+    public static async Task<PagedResult<ClaimSummaryDto>> ListQueueAsync(ClaimsDbContext db, QueueFilter f, int page,
+        int pageSize, Guid officerId, DateTimeOffset now)
+    {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var query = db.Claims.AsNoTracking().AsQueryable();
+        if (f.Status is { } s) query = query.Where(c => c.Status == s);
+        if (f.Market is { } m) query = query.Where(c => c.Market == m);
+        if (f.Type is { } t) query = query.Where(c => c.Type == t);
+        if (f.Priority is { } p) query = query.Where(c => c.Priority == p);
+        query = f.Assigned.ToLowerInvariant() switch
+        {
+            "me" => query.Where(c => c.AssignedOfficerId == officerId),
+            "unassigned" => query.Where(c => c.AssignedOfficerId == null),
+            "any" => query,
+            _ => throw new ClaimValidationException("assigned must be me, unassigned or any."),
+        };
+        var total = await query.CountAsync();
+        // Priority is stored as a string, so order by an explicit rank rather than alphabetically.
+        var claims = await query.OrderBy(c => c.Priority == ClaimPriority.High ? 0 : 1).ThenBy(c => c.SubmittedAt)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var ids = claims.Select(c => c.AssignedOfficerId).OfType<Guid>().Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName);
+        var items = claims.Select(c => ToSummary(c, c.AssignedOfficerId is { } o ? names.GetValueOrDefault(o) : null, now)).ToList();
+        return new PagedResult<ClaimSummaryDto>(items, page, pageSize, total);
+    }
+
     public static ClaimSummaryDto ToSummary(Claim c, string? officerName, DateTimeOffset now) =>
         new(c.Id, c.Reference, c.Type, c.Market, c.Status, c.Priority, Money.FromMinor(c.ClaimedAmountMinor),
             Money.FromMinor(c.ReserveAmountMinor), c.AssignedOfficerId, officerName, c.SubmittedAt,
@@ -55,3 +82,5 @@ public static class ClaimQueries
         officerId is null ? null
             : await db.Users.AsNoTracking().Where(u => u.Id == officerId).Select(u => u.DisplayName).FirstOrDefaultAsync();
 }
+
+public record QueueFilter(ClaimStatus? Status, Market? Market, ClaimType? Type, ClaimPriority? Priority, string Assigned);
