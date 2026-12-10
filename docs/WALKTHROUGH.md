@@ -19,7 +19,7 @@ For the 30 to 60 minute session. Follows the challenge's format: presentation an
 
 - Answer the design questions explicitly:
   - **Domain modelling:** `Claim` aggregate with information requests; documents, timeline and notifications are separate records; the ER diagram.
-  - **Service architecture:** modular monolith. Reasons: one small team, a 2-3 h box, one consistent data model that liability reporting needs. The split seams: feature folders, events as the only coupling, `IMessageTransport`. First extraction candidate: notifications.
+  - **Service architecture:** modular monolith. Reasons: one small team, a 2-3 h box, one consistent data model that liability reporting needs. The split seams: feature folders, `IMessageTransport`, and event-carried state: the notifiable events carry the reference and the recipient, so the notification handler builds messages from the payload alone and never reads the claims table. First extraction candidate: notifications (it would still need its own `DbContext` and schema). Triage does load the `Claim` aggregate, correctly, because it mutates it: it is claims behaviour run asynchronously, not a separate module. Honest name: a feature-sliced monolith with a pure domain core; slice boundaries are a folder convention, only the domain rule is test-enforced.
   - **Communication:** synchronous REST for commands and queries that need an immediate answer; asynchronous events for triage and notifications, and future payments, fraud scoring and BI. Show the table.
   - **Async processing:** show the sequence diagram. Outbox to avoid dual writes; at-least-once delivery; idempotent consumers; the UI shows "Assessing" and polls.
 - State machine diagram: rules live in `Claim.cs`. The boundary test: if a product owner could change it, it is a domain rule.
@@ -46,7 +46,7 @@ If something fails live: the claim detail and queue are authoritative, a 409 sho
 - **Concurrency.** Triage and user commands race on `Claim.Version`. The first review found triage losing the race was dropped for good; the fix is a dispatcher retry and a single command retry. Show the deterministic interleaving tests.
 - **Money as minor units.** Why, and the OpenAPI decimal problem and its fix.
 - **Rules in the domain.** Show `Claim.Settle` and its tests; an endpoint is a few lines around one call. What I traded away (endpoints know about EF).
-- **In-memory transport semantics.** It drops failed handlers; why that is acceptable as a dev default and where the idempotent retry covers the common case.
+- **In-memory transport semantics.** It acknowledges on enqueue, so a handler failure other than a concurrency conflict (the dispatcher retries those up to 3 times) drops the message: triage is recovered by the startup sweep, a lost notification is not. Acceptable as a dev default; the first thing I would change is a synchronous in-memory publish, but only together with per-claim blocking and parking, because with today's global-order relay a persistently failing handler would block every event.
 - **404 instead of 403.** The leak argument.
 - **Polling.** Cost, bounds (3 s, 20 polls, timeouts) and the push upgrade.
 - **Testing strategy.** Domain unit tests, API tests through `WebApplicationFactory` with a fake clock, an architecture test, contract tests on the OpenAPI document, 27 frontend tests with fake timers. What is not covered: Service Bus end to end, a full browser click-through.
@@ -56,24 +56,24 @@ If something fails live: the claim detail and queue are authoritative, a 409 sho
 
 In rough priority order.
 
-1. **Verify and test the Service Bus path**: validate the emulator `Config.json`, run end to end, add Testcontainers (or CI emulator) tests for dead-lettering and sessions.
+1. **Verify and test the Service Bus path**: validate the emulator `Config.json`, run end to end, add Testcontainers (or CI emulator) tests for dead-lettering and sessions. Add backoff for transient handler failures (today a failure is abandoned and redelivered at once, so a short database outage can burn all 10 deliveries), dead-letter non-transient errors immediately with a reason, and monitor and alert on the dead-letter queue with a replay runbook.
 2. **Real identity provider** (Entra ID / OIDC), roles from claims, remove the demo login.
 3. **Postgres and EF migrations** instead of SQLite and `EnsureCreated`.
 4. **Push instead of polling**: SSE or SignalR fed by the same event handlers.
 5. **Reassignment and a manager role**, with a team lead view and permissions; workload balancing suggestions.
-6. **FX and multi-currency**: currency per amount, a rates source, reporting currency conversion.
+6. **FX and multi-currency**: a `Money(minor, currency)` value object and a currency per amount (five of the six markets are EUR), a rates source, and reporting-currency conversion with an FX rate snapshot as of the report date, stored with the report. Move the "£" summary formatting out of the domain events.
 7. **Managed identity** for Service Bus instead of connection strings; secrets in a vault.
 8. **Split notifications out** along the existing event seam, then triage; introduce `Claims.Application` and `Claims.Infrastructure` projects when a second host needs the use cases (ADR 10).
 9. **Documents:** blob storage, virus scanning, retention, signed download URLs.
-10. **Outbox hardening:** row leasing for multiple relays, parking of poison rows, metrics and alerts on outbox lag and dead-letter counts.
-11. Paging and cancellation on the officer queue, an SLA breach alert, audit log export, freshness check for `openapi.json` in CI.
+10. **Outbox hardening:** per-claim blocking instead of the global stop (a failing row should hold back only its own claim), parking of poison rows after N attempts, an insertion-sequence column for causal ordering, row leasing for multiple relays, metrics and alerts on outbox lag and dead-letter counts. Then make in-memory publish synchronous together with per-claim blocking and parking of failing rows; then the startup sweep can go.
+11. Paging and cancellation on the officer queue, claim references from a per-market, per-year sequence (for example `UK-2026-000123`) instead of 12 hex characters of the id, an SLA breach alert, audit log export, freshness check for `openapi.json` in CI.
 
 ## 4. Open discussion (5 min)
 
 Likely questions and where the answers are:
 
 - "Why not microservices?" `ARCHITECTURE.md` section 6.
-- "What happens if the broker is down?" Commands still succeed (outbox); events publish when it returns; the relay retries and keeps per-claim order.
+- "What happens if the broker is down?" Commands still succeed (outbox); events publish when it returns; the relay retries and keeps per-claim order. Be precise: it publishes in global order and a stuck row currently blocks all claims, not only its own (ADR 11); per-claim blocking and parking are future work.
 - "What if a message is processed twice?" `ProcessedMessage` marker (ADR 8).
 - "How do you know the liability number is right?" Reserve is an explicit field, summed in SQL over `*Minor` columns, with tests to the penny, and closing a claim releases its reserve.
 - "What would you do differently?" Run a browser pass earlier: the first rendered UI check found USD formatting and layout bugs that unit tests could not.

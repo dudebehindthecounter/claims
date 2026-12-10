@@ -83,16 +83,16 @@ Broker mapping on Azure Service Bus: topic `claim-events`; `MessageId` = `EventI
 |---|---|---|---|
 | `ClaimSubmitted` | `Claim.Submit` | `claimantId`, `reference` | triage handler (`triage`) |
 | `ClaimTriaged` | `Claim.ApplyTriage` (by the triage handler) | `priority`, `reserveMinor` | none yet (timeline only). Natural feed for reporting |
-| `ClaimAssigned` | `Claim.PickUp` | `officerId` | notifications: tells the claimant the claim is being reviewed |
-| `InformationRequested` | `Claim.RequestInformation` | `requestId`, `claimantId`, `question` | notifications: tells the claimant more information is needed |
-| `InformationProvided` | `Claim.ProvideInformation` | `requestId`, `officerId` | notifications: tells the requesting officer the claimant responded |
+| `ClaimAssigned` | `Claim.PickUp` | `officerId`, `claimantId`, `reference` | notifications: tells the claimant the claim is being reviewed |
+| `InformationRequested` | `Claim.RequestInformation` | `requestId`, `claimantId`, `reference`, `question` | notifications: tells the claimant more information is needed |
+| `InformationProvided` | `Claim.ProvideInformation` | `requestId`, `officerId`, `reference` | notifications: tells the requesting officer the claimant responded |
 | `ReserveAdjusted` | `Claim.AdjustReserve` | `oldMinor`, `newMinor` | none yet (timeline only) |
-| `ClaimSettled` | `Claim.Settle` | `claimantId`, `amountMinor` | notifications: tells the claimant the settled amount. Future: payments |
-| `ClaimRejected` | `Claim.Reject` | `claimantId`, `reason` | notifications: tells the claimant the reason |
-| `DocumentUploaded` | `Claim.RecordDocument` | `documentId`, `fileName` | none yet (timeline only) |
+| `ClaimSettled` | `Claim.Settle` | `claimantId`, `reference`, `amountMinor` | notifications: tells the claimant the settled amount. Future: payments |
+| `ClaimRejected` | `Claim.Reject` | `claimantId`, `reference`, `reason` | notifications: tells the claimant the reason |
+| `DocumentUploaded` | `Claim.RecordDocument` | `documentId`, `fileName`, `uploadedBy` | none yet (timeline only) |
 
-Every payload also carries `claimId` and `occurredAt`. Amounts in payloads are minor units (pence).
+Every payload also carries `claimId` and `occurredAt`. Amounts in payloads are minor units (pence). The notifiable events carry the claim `reference` and the recipient (event-carried state), so the notification consumer needs nothing but the payload and never reads the claims table.
 
 Subscription filters in `servicebus-emulator/Config.json`: `triage` receives only `ClaimSubmitted`; `notifications` receives `ClaimAssigned`, `InformationRequested`, `InformationProvided`, `ClaimSettled`, `ClaimRejected`. Both use sessions. Handlers additionally check `CanHandle(eventType)`, so the in-memory transport (which has no filters) behaves the same.
 
-Delivery guarantees: at-least-once from the outbox, ordered per claim (outbox oldest-first with an id tiebreaker; one session per claim on Service Bus), effectively-once side effects via the `(EventId, handler)` marker in `ProcessedMessage`.
+Delivery guarantees: at-least-once from the outbox, effectively-once side effects via the `(EventId, handler)` marker in `ProcessedMessage`. Ordering: the relay publishes in global `OccurredAt` order, then by row `Id` (a random GUID, so it only separates identical timestamps and is not causal); commands read the clock on every retry attempt, so a claim's events are stamped in commit order. On Service Bus one session per claim keeps that order through delivery. Known limitation (DECISIONS ADR 11): a row that fails to publish stops the batch, so it blocks every claim's later events, not only its own claim's, until it succeeds. Per-claim blocking and parking of failing rows are future work.

@@ -57,12 +57,13 @@ flowchart TB
         INF["Infrastructure/<br/>Persistence (EF Core, SQLite) · Messaging (outbox, transports, dispatcher)<br/>Documents (file storage) · OpenApi"]
     end
     DOM["Claims.Domain project<br/>entities, state machine, TriagePolicy, Money, domain events, exceptions<br/>(references nothing)"]
+    EP --> INF
     EP --> DOM
-    INF --> EP
     INF --> DOM
 ```
 
-- Dependencies point inward. `Claims.Domain` has no package or project references and its types use no infrastructure namespaces; the two `DependencyRuleTests` fail otherwise.
+- The domain is the inner ring, and that is test-enforced: `Claims.Domain` has no package or project references and its types use no infrastructure namespaces; the two `DependencyRuleTests` fail otherwise. Domain depends on nothing.
+- Inside `Claims.Api` the arrows point from the slices to `Infrastructure/`: every slice that touches data imports `Infrastructure.Persistence` (`ClaimsDbContext`), the handlers implement `Infrastructure.Messaging.IEventHandler`, and `Infrastructure/` imports no slice. Infrastructure depends only on the domain. Slices and infrastructure share one project and one `DbContext` by design (ADR 10). No test enforces slice boundaries, so "modules" here are a folder convention, not a rule.
 - Feature slices use `ClaimsDbContext` directly as the unit of work and for read queries. There are no repositories and no command/handler layer (see DECISIONS: "Where rules live" and "Clean Architecture, lite").
 - Code that talks to the outside world (EF configuration, Service Bus, file storage) is under `Claims.Api/Infrastructure/`. Slices reach it through `IMessageTransport`, `DocumentStorage` and `TimeProvider`.
 - Split trigger: a second host process that needs the same use cases (for example moving the Service Bus consumers into a worker). Then extract `Claims.Application` (shared by the API and the worker) and `Claims.Infrastructure`.
@@ -89,7 +90,7 @@ stateDiagram-v2
 
 Notes:
 - `Settle` is allowed only from `UnderReview`. A claim waiting on the claimant cannot be settled.
-- Not state changes but also guarded: `AdjustReserve` (assigned officer, claim open, not negative), `RecordDocument` (claim open), `ApplyTriage` (only while `Unassessed` and open, so late or duplicate triage is a no-op).
+- Not state changes but also guarded: `AdjustReserve` (assigned officer, claim open, not negative), `RecordDocument` (claim open), `ApplyTriage` (only while `Unassessed` and open, so late or duplicate triage is a no-op; it sets the reserve only when no officer has set one, tracked explicitly by `ReserveSetByOfficer`, so an officer's deliberate £0 is kept).
 - Closing a claim (settle or reject) sets `ClosedAt` and releases the reserve to zero, so outstanding liability only counts open claims.
 - Every mutation increments `Version`, which is the optimistic-concurrency token.
 
@@ -135,7 +136,7 @@ sequenceDiagram
     API-->>C: "Your claim CLM-... is being reviewed"
 ```
 
-Failure behaviour: if publishing fails, the outbox row stays unpublished and is retried on the next poll (the batch stops so a later event for a claim never overtakes an earlier one). If a handler loses an optimistic-concurrency race (a command saved the claim between the handler's load and save) the dispatcher retries it up to 3 times in a fresh scope. With Service Bus, any other handler failure abandons the message, the broker redelivers it, and it dead-letters after 10 deliveries. With the in-memory transport such a failure is logged and the message is dropped (see DECISIONS).
+Failure behaviour: if publishing fails, the outbox row stays unpublished and is retried on the next poll (the batch stops so a later event for a claim never overtakes an earlier one; the stop is global, so a persistently failing row holds back every claim's events until it publishes, a known limitation in ADR 11). If a handler loses an optimistic-concurrency race (a command saved the claim between the handler's load and save) the dispatcher retries it up to 3 times in a fresh scope. With Service Bus, any other handler failure abandons the message, the broker redelivers it, and it dead-letters after 10 deliveries. With the in-memory transport such a failure is logged and the message is dropped (see DECISIONS).
 
 ## 5. Data model
 
@@ -151,7 +152,7 @@ erDiagram
     }
     CLAIM {
         guid Id PK
-        string Reference "CLM-XXXXXXXX"
+        string Reference "CLM-XXXXXXXXXXXX, unique"
         guid ClaimantId FK
         string Type "Motor | Property"
         string Market "UK IE FR DE ES NL"
@@ -163,6 +164,7 @@ erDiagram
         guid AssignedOfficerId FK "nullable"
         long ClaimedAmountMinor
         long ReserveAmountMinor
+        bool ReserveSetByOfficer "true once AdjustReserve ran; triage then keeps the reserve"
         long SettledAmountMinor "nullable"
         string DecisionNotes "nullable"
         datetimeoffset SubmittedAt
@@ -182,6 +184,7 @@ erDiagram
         datetimeoffset RequestedAt
         string Response "nullable"
         datetimeoffset RespondedAt "nullable"
+        datetimeoffset CancelledAt "nullable, set when the claim closed unanswered"
     }
     CLAIM_DOCUMENT {
         guid Id PK
@@ -236,7 +239,7 @@ erDiagram
 
 How the model answers the business questions:
 - **Workload:** indexes on `(Status, AssignedOfficerId)` and `ClaimantId`. Workload queries count open claims per officer, those over the 14-day SLA, the oldest open and unassigned ages, claims closed in 30 days and average days to close.
-- **Liability:** `ReserveAmountMinor` per claim is the estimated exposure, set by triage and adjustable by the officer. The liability summary sums reserves of open claims in SQL (exact penny totals), broken down by market, claim type and status, next to the claimed total and the amount settled in the last 30 days. All amounts are GBP, the reporting currency (Assumption 1).
+- **Liability:** `ReserveAmountMinor` per claim is the estimated exposure, set by triage (unless an officer has already set it) and adjustable by the officer. The liability summary sums reserves of open claims in SQL (exact penny totals), broken down by market, claim type and status, next to the claimed total and the amount settled in the last 30 days. All amounts are GBP, the reporting currency (Assumption 1).
 
 ## 6. REST versus messaging
 
@@ -252,7 +255,7 @@ How the model answers the business questions:
 
 **Why Service Bus, not Kafka.** See DECISIONS, Assumption 13 and the Service Bus ADR: sessions give per-claim ordering, subscriptions give independent consumers, and dead-lettering and duplicate detection are built in. The cost is no long-retention log replay. The transport sits behind `IMessageTransport`.
 
-**Why a modular monolith, not microservices.** One small team, a 2-3 hour time box, a single consistent data model (liability reports need claims, officers and reserves together) and no independent scaling or deployment need. Splitting now would add network calls, distributed transactions and operational overhead for no benefit. The seams are kept where a split would happen: feature folders by capability, domain events as the only coupling between claims and notifications, and the transport abstraction. The first candidate to extract is notifications (it already communicates only through events), followed by triage.
+**Why a modular monolith, not microservices.** One small team, a 2-3 hour time box, a single consistent data model (liability reports need claims, officers and reserves together) and no independent scaling or deployment need. Splitting now would add network calls, distributed transactions and operational overhead for no benefit. The seams are kept where a split would happen: feature folders by capability, the transport abstraction, and event-carried state on the notifiable events. The notifiable events (`ClaimAssigned`, `InformationRequested`, `InformationProvided`, `ClaimSettled`, `ClaimRejected`) carry the claim reference and the recipient, so `NotificationHandler` builds every message from the envelope payload and never reads the `Claims` table. Its only database use is its own `Notifications` table and the shared `ProcessedMessage` marker, both through the shared `ClaimsDbContext` today, so extracting it still means giving it its own `DbContext` and schema. That makes notifications the first candidate to extract. The triage handler is different: it loads the `Claim` aggregate and calls `ApplyTriage`, because triage mutates the claim. That is correct, since triage is claims behaviour run asynchronously, not a separate module. Honest framing: one bounded context (Claims), with notifications and reporting as downstream consumers and read models in the same process, and documents as a supporting capability.
 
 ## 7. Cross-cutting
 

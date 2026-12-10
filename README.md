@@ -49,7 +49,7 @@ Open http://localhost:4200 and pick a demo user. There are no passwords (demo-gr
 | `olivia@officer.demo` | Claims officer |
 | `omar@officer.demo` | Claims officer |
 
-On first start the API creates `backend/src/Claims.Api/App_Data/claims.db` (SQLite) and seeds the four users and 12 sample claims across all markets and statuses (including some over the 14-day SLA). Delete the `App_Data` folder to reset. The schema comes from `EnsureCreated` (no migrations, ADR 3), so a `claims.db` created by an earlier build must be deleted after a schema change (the final fix wave added `InformationRequests.CancelledAt`). On every start the API also re-triages any open claim still `Unassessed` (ADR 11).
+On first start the API creates `backend/src/Claims.Api/App_Data/claims.db` (SQLite) and seeds the four users and 12 sample claims across all markets and statuses (including some over the 14-day SLA). Delete the `App_Data` folder to reset. The schema comes from `EnsureCreated` (no migrations, ADR 3), so a `claims.db` created by an earlier build must be deleted after a schema change (the final fix wave added `InformationRequests.CancelledAt`; the architect-review fixes added `Claims.ReserveSetByOfficer` and a unique index on `Claims.Reference`). If an old `claims.db` is kept, startup or the first save fails with a missing-column error. On every start the API also re-triages any open claim still `Unassessed` (ADR 11).
 
 Useful URLs: API docs UI `http://localhost:5080/scalar/v1`, OpenAPI document `http://localhost:5080/openapi/v1.json`, health `http://localhost:5080/health`.
 
@@ -81,8 +81,8 @@ Message mapping: `MessageId` = event id (duplicate detection), `SessionId` = cla
 
 **Verified**
 
-- Backend suite: `dotnet test backend/Claims.slnx` gave 99 passed, 0 failed, three runs in a row from a fresh clone of the final commit (after the final review fix wave; 89 before it).
-- Frontend suite: `npx ng test --watch=false` gave 32 passed in 11 files, and `npx ng build` succeeded (from a fresh clone of the final commit after `npm ci`; building the API and running `npm run gen:api` there left the clone with no changes). The run steps above were followed from an earlier clean clone (before the final fix wave): the API started, seeded and answered `/health`, login and `/scalar/v1`, and `ng serve` served the app (on alternative ports because 5080 and 4200 were in use on the dev machine).
+- Backend suite: `dotnet test backend/Claims.slnx` gave 109 passed, 0 failed, three runs in a row in the working tree after the architect-review fixes (99 before them, from a fresh clone of the earlier final commit; 89 before the final review fix wave).
+- Frontend suite: `npx ng test --watch=false` gave 32 passed in 11 files, and `npx ng build` succeeded (re-run after the architect-review fixes, which did not change the API contract: `npm run gen:api` produced no diff. Earlier, from a fresh clone of the previous final commit after `npm ci`; building the API and running `npm run gen:api` there left the clone with no changes). The run steps above were followed from an earlier clean clone (before the final fix wave): the API started, seeded and answered `/health`, login and `/scalar/v1`, and `ng serve` served the app (on alternative ports because 5080 and 4200 were in use on the dev machine).
 - API flows exercised over HTTP against the running API: login, submit, async triage, pickup, request information, respond, settle, reserve and liability movement, document upload rejection.
 - Browser smoke check of the running app: login, claimant list, detail and new-claim form, officer queue ordering, pickup, officer detail actions and the dashboard. This found and fixed three issues (money shown as USD instead of GBP, the notification badge overlapping the user name, raw status names on the dashboard).
 
