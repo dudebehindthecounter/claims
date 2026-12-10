@@ -105,8 +105,10 @@ if (!BuildContext.IsOpenApiGeneration)
     var dataSource = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource;
     if (Path.GetDirectoryName(dataSource) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
     await db.Database.EnsureCreatedAsync();
-    await SeedData.SeedAsync(db, app.Configuration.GetValue<bool>("Seed:SampleClaims"),
-        scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow());
+    var time = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+    await SeedData.SeedAsync(db, app.Configuration.GetValue<bool>("Seed:SampleClaims"), time.GetUtcNow());
+    // Recovers triage lost with an in-memory message (see TriageSweep); runs before the transports start.
+    await TriageSweep.RunAsync(db, time, app.Logger);
 }
 
 app.UseExceptionHandler();

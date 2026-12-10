@@ -13,8 +13,9 @@ public static class OfficerEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status403Forbidden);
 
         officer.MapGet("/", async (ClaimStatus? status, Market? market, ClaimType? type, ClaimPriority? priority,
-            string? assigned, int? page, int? pageSize, CurrentUser user, ClaimsDbContext db, TimeProvider time) =>
-            Results.Ok(await ClaimQueries.ListQueueAsync(db, new QueueFilter(status, market, type, priority, assigned ?? "any"),
+            string? assigned, bool? open, int? page, int? pageSize, CurrentUser user, ClaimsDbContext db, TimeProvider time) =>
+            Results.Ok(await ClaimQueries.ListQueueAsync(db,
+                new QueueFilter(status, market, type, priority, assigned ?? "any", open ?? false),
                 page ?? 1, pageSize ?? 20, user.Id, time.GetUtcNow())))
             .WithName("ListClaimQueue").Produces<PagedResult<ClaimSummaryDto>>();
 

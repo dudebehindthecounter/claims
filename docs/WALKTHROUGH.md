@@ -29,8 +29,8 @@ For the 30 to 60 minute session. Follows the challenge's format: presentation an
 ### 1c. Live demo (10 min), the end-to-end flow
 
 1. **Login as Alice** (claimant). Show the seeded claims list and a detail page with the timeline.
-2. **Submit a motor claim**: claimed amount 12,000 (or 500 with a third party). Show the validation (3 decimals, future date). On submit, the detail shows **Assessing**; within a couple of seconds it flips to **High** priority (>= £10,000 or motor with third party) with a reserve equal to the claimed amount. Mention: this was an event, not part of the request.
-3. **Switch to Olivia** (officer). The queue is ordered High first, then oldest. Show the filters. Open Alice's new claim and **pick it up**. Point out the over-SLA (older than 14 days) indicators.
+2. **Submit a motor claim**: claimed amount 12,000 (or 500 with a third party). Show the validation (3 decimals, future date). On submit, the detail shows **Assessing**; within a couple of seconds it flips to **High** priority (>= £10,000 or motor with third party) and the timeline shows "Claim assessed". The reserve (set to the claimed amount) is internal: Alice never sees it, Olivia will. Mention: this was an event, not part of the request.
+3. **Switch to Olivia** (officer). The queue is ordered High first, then oldest. Show the filters. Open Alice's new claim and **pick it up**; note the Age column and the reserve on the officer view. Over-SLA (older than 14 days) is shown as counts on the **dashboard** (my workload and team workload), not in the queue.
 4. Back as Alice: the bell shows "Your claim ... is being reviewed" (notifications poll every 15 s; click the bell to mark read).
 5. As Olivia: **request information** ("Please send photos"). Alice sees the request on the claim and the notification; she **responds** and **uploads** a PDF or image (try a `.txt` file: server rejects it with a clear message). The claim returns to Under review; Olivia is notified.
 6. As Olivia: **adjust the reserve**, then **settle** (try an amount above the claimed amount: refused with a 400) or **reject** with a reason. Show the claimant's notification and the closed claim.

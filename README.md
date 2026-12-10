@@ -49,7 +49,7 @@ Open http://localhost:4200 and pick a demo user. There are no passwords (demo-gr
 | `olivia@officer.demo` | Claims officer |
 | `omar@officer.demo` | Claims officer |
 
-On first start the API creates `backend/src/Claims.Api/App_Data/claims.db` (SQLite) and seeds the four users and 12 sample claims across all markets and statuses (including some over the 14-day SLA). Delete the `App_Data` folder to reset.
+On first start the API creates `backend/src/Claims.Api/App_Data/claims.db` (SQLite) and seeds the four users and 12 sample claims across all markets and statuses (including some over the 14-day SLA). Delete the `App_Data` folder to reset. The schema comes from `EnsureCreated` (no migrations, ADR 3), so a `claims.db` created by an earlier build must be deleted after a schema change (the final fix wave added `InformationRequests.CancelledAt`). On every start the API also re-triages any open claim still `Unassessed` (ADR 11).
 
 Useful URLs: API docs UI `http://localhost:5080/scalar/v1`, OpenAPI document `http://localhost:5080/openapi/v1.json`, health `http://localhost:5080/health`.
 
@@ -81,14 +81,14 @@ Message mapping: `MessageId` = event id (duplicate detection), `SessionId` = cla
 
 **Verified**
 
-- Backend suite: `dotnet test backend/Claims.slnx` gave 89 passed, 0 failed (run from a fresh clone).
-- Frontend suite: `npx ng test --watch=false` gave 27 passed in 10 files, and `npx ng build` succeeded (both from a fresh clone after `npm ci`). The run steps above were also followed from that clone: the API started, seeded and answered `/health`, login and `/scalar/v1`, and `ng serve` served the app (on alternative ports because 5080 and 4200 were in use on the dev machine).
+- Backend suite: `dotnet test backend/Claims.slnx` gave 99 passed, 0 failed, three runs in a row from a fresh clone of the final commit (after the final review fix wave; 89 before it).
+- Frontend suite: `npx ng test --watch=false` gave 32 passed in 11 files, and `npx ng build` succeeded (final fix wave, run in the working tree; the earlier 27-test run was from a fresh clone after `npm ci`). The run steps above were followed from that earlier clone: the API started, seeded and answered `/health`, login and `/scalar/v1`, and `ng serve` served the app (on alternative ports because 5080 and 4200 were in use on the dev machine).
 - API flows exercised over HTTP against the running API: login, submit, async triage, pickup, request information, respond, settle, reserve and liability movement, document upload rejection.
 - Browser smoke check of the running app: login, claimant list, detail and new-claim form, officer queue ordering, pickup, officer detail actions and the dashboard. This found and fixed three issues (money shown as USD instead of GBP, the notification badge overlapping the user name, raw status names on the dashboard).
 
 **Not verified**
 
-- The **Service Bus path end to end.** It is compiled and unit-tested (mapper, serializer, options validation, handler filter), but there is no Docker or Azure namespace on the development machine. `servicebus-emulator/Config.json` was written from memory of the emulator schema and must be validated against the emulator documentation before the first run. Dead-lettering and session behaviour have not been observed.
+- The **Service Bus path end to end.** It is compiled and unit-tested (mapper, serializer, options validation, handler filter), but there is no Docker or Azure namespace on the development machine. `servicebus-emulator/Config.json` was written from memory of the emulator schema and must be validated against the emulator documentation before the first run. Both subscriptions dead-letter expired messages (`DeadLetteringOnMessageExpiration: true`) rather than dropping them. Dead-lettering and session behaviour have not been observed.
 - A full browser click-through of every action: respond, upload and download of documents, settle and reject from the UI, and marking a notification read.
 - The Scalar UI at `/scalar/v1` was not opened (the OpenAPI document it renders is tested).
 

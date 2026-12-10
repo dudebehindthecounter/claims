@@ -10,6 +10,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Subscription, exhaustMap, retry, take, takeWhile, throwError, timeout, timer } from 'rxjs';
 import { ClaimDetail, DocumentDto, InformationRequest } from '../../core/api/api-types';
 import { ClaimsApiService } from '../../core/api/claims-api.service';
+import { saveBlob } from '../../shared/download';
 import { problemMessage } from '../../shared/problem';
 import { StatusChipComponent } from '../../shared/status-chip.component';
 import { TimelineComponent } from '../../shared/timeline.component';
@@ -73,7 +74,7 @@ const ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
         </dl>
       </section>
 
-      @if (openRequests().length) {
+      @if (isOpen() && openRequests().length) {
         <section>
           <h2>Information requested</h2>
           @for (r of openRequests(); track r.id) {
@@ -103,10 +104,12 @@ const ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
             <li>No documents uploaded.</li>
           }
         </ul>
-        <label>
-          Upload a document (PDF, JPEG or PNG, max 10 MB)
-          <input type="file" accept=".pdf,.jpg,.jpeg,.png" (change)="upload($event)" [disabled]="busy()" />
-        </label>
+        @if (isOpen()) {
+          <label>
+            Upload a document (PDF, JPEG or PNG, max 10 MB)
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png" (change)="upload($event)" [disabled]="busy()" />
+          </label>
+        }
       </section>
 
       <section>
@@ -142,8 +145,13 @@ export class ClaimDetailComponent {
   protected readonly assessing = computed(
     () => this.claim()?.summary.priority === 'Unassessed' && !this.pollExhausted() && !this.pollFailed(),
   );
+  // UI convenience only (the server stays authoritative): a closed claim accepts no responses or documents.
+  protected readonly isOpen = computed(() => {
+    const status = this.claim()?.summary.status;
+    return status !== undefined && status !== 'Settled' && status !== 'Rejected';
+  });
   protected readonly openRequests = computed<InformationRequest[]>(
-    () => this.claim()?.informationRequests.filter((r) => r.response === null) ?? [],
+    () => this.claim()?.informationRequests.filter((r) => r.response === null && r.cancelledAt === null) ?? [],
   );
 
   private pollSub?: Subscription;
@@ -252,14 +260,7 @@ export class ClaimDetailComponent {
   protected download(event: Event, d: DocumentDto): void {
     event.preventDefault();
     this.api.download(this.id, d.id).subscribe({
-      next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = d.fileName;
-        a.click();
-        URL.revokeObjectURL(url);
-      },
+      next: (blob) => saveBlob(blob, d.fileName),
       error: (e) => this.actionError.set(problemMessage(e, 'Could not download the document.')),
     });
   }

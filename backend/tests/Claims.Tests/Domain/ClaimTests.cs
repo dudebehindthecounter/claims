@@ -157,6 +157,44 @@ public class ClaimTests
         Assert.Throws<InvalidClaimTransitionException>(() => c.ProvideInformation(Claimant, r.Id, "x", Now));
         Assert.Equal(ClaimStatus.Rejected, c.Status);
     }
+
+    [Fact]
+    public void Reject_cancels_open_information_requests()
+    {
+        var c = UnderReview();
+        var answered = c.RequestInformation(Officer, "Photos?", Now);
+        var open = c.RequestInformation(Officer, "Police report?", Now);
+        c.ProvideInformation(Claimant, answered.Id, "Attached", Now);
+        var later = Now.AddHours(1);
+
+        c.Reject(Officer, "Not covered", later);
+
+        Assert.All(c.InformationRequests, r => Assert.False(r.IsOpen));
+        Assert.Null(open.Response); // no fake claimant response
+        Assert.Equal(later, open.CancelledAt);
+        Assert.Null(answered.CancelledAt);
+        Assert.Equal("Attached", answered.Response);
+    }
+
+    [Fact]
+    public void Event_summaries_format_money_as_GBP_regardless_of_current_culture()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+        try
+        {
+            var id = Guid.NewGuid();
+            Assert.Equal("Triaged as High priority, reserve £12,000.00",
+                new ClaimTriaged(id, Now, ClaimPriority.High, 1_200_000).Summary);
+            Assert.Equal("Reserve adjusted from £12,000.00 to £800.50", new ReserveAdjusted(id, Now, 1_200_000, 80_050).Summary);
+            Assert.Equal("Claim settled for £900.00", new ClaimSettled(id, Now, Claimant, 90_000).Summary);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     [Fact]
     public void Reject_requires_reason()
     {

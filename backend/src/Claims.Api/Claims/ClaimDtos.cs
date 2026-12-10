@@ -5,11 +5,14 @@ namespace Claims.Api.Claims;
 public record SubmitClaimRequest(ClaimType Type, Market Market, string PolicyNumber, DateOnly IncidentDate,
     string Description, decimal ClaimedAmount, MotorDetails? Motor, PropertyDetails? Property);
 
+/// <summary>Reserve is null for claimants: it is the insurer's internal liability estimate. AgeDays stops at ClosedAt.</summary>
 public record ClaimSummaryDto(Guid Id, string Reference, ClaimType Type, Market Market, ClaimStatus Status,
-    ClaimPriority Priority, decimal ClaimedAmount, decimal Reserve, Guid? AssignedOfficerId,
+    ClaimPriority Priority, decimal ClaimedAmount, decimal? Reserve, Guid? AssignedOfficerId,
     string? AssignedOfficerName, DateTimeOffset SubmittedAt, int AgeDays);
 
-public record InformationRequestDto(Guid Id, string Question, DateTimeOffset RequestedAt, string? Response, DateTimeOffset? RespondedAt);
+/// <summary>CancelledAt is set when the claim closed before the request was answered.</summary>
+public record InformationRequestDto(Guid Id, string Question, DateTimeOffset RequestedAt, string? Response,
+    DateTimeOffset? RespondedAt, DateTimeOffset? CancelledAt);
 
 public record DocumentDto(Guid Id, string FileName, string ContentType, long SizeBytes, DateTimeOffset UploadedAt);
 

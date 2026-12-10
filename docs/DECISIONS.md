@@ -115,7 +115,9 @@ Extends Assumption 13 (the deliberate deviation from the brief).
 ### ADR 11. Known limitations of the event pipeline
 
 - **Single outbox poller.** `OutboxDispatcherService` assumes one running instance. Two instances would both read the same unpublished rows and double-publish. Duplicate detection (Service Bus) and the idempotent consumers make that harmless for correctness, but ordering across instances is not guaranteed. Fix: lease or claim rows (`UPDATE ... WHERE PublishedAt IS NULL` with a lock token), or run exactly one relay.
-- **In-memory transport drops failed handlers.** It has no retry or dead-letter: a handler failure other than a concurrency conflict is logged, and the message is dropped even though the outbox row is already marked published. This is why the dispatcher retries concurrency conflicts itself. With Service Bus the broker redelivers and dead-letters instead.
+- **In-memory transport can lose messages.** The outbox row is marked published as soon as the envelope is written to the in-process channel, and there is no retry or dead-letter. So a message is lost for good if it is still in the channel when the host stops, if a handler fails with anything other than a concurrency conflict, or if it loses the dispatcher's concurrency retries. With Service Bus the broker redelivers and dead-letters instead.
+  - *Recovered:* triage. On every start (not during OpenAPI generation) `TriageSweep` re-triages open claims still `Unassessed` through the normal save path, so `ClaimTriaged` is still emitted (timeline + outbox) and the reserve no longer stays at £0. It is idempotent (`ApplyTriage` is a no-op once triaged). Recovery happens at the next restart, not immediately.
+  - *Not recovered:* the notifications carried by a dropped message (assignment, information requested/provided, settled, rejected). The claim state is correct; the bell entry is simply missing.
 - **Stalled publishes block later events.** On a publish failure the batch stops so a claim's events stay ordered, so one poisoned row would hold up everything behind it. Attempts are counted but there is no parking of a permanently failing row.
 - **Broker down at startup stops the host** (the session processors fail to start). Documented rather than handled.
 - **Reserve overwritten by triage.** `ApplyTriage` sets the reserve only while it is 0, so an officer who deliberately sets the reserve to exactly 0 before triage runs gets it replaced.
@@ -135,13 +137,19 @@ Records the boundary test in the Architecture section above.
 - **Decision:** A claim, document or notification the caller does not own is reported exactly like a missing one: 404. 403 is reserved for the wrong role. This is enforced in the domain too (`ProvideInformation` by another claimant throws `NotFoundException`).
 - **Consequences:** No existence leak. Cost: slightly harder debugging, since a wrong-owner request and a typo look the same.
 
+### ADR 14. The reserve is internal to officers
+
+- **Context:** The reserve is the insurer's estimate of its liability. Showing it to the claimant (directly, or through timeline text such as "reserve £12,000.00" or "Reserve adjusted from ... to ...") discloses a negotiating position.
+- **Decision:** The read side shapes the response by caller (`ClaimQueries`): for a claimant the summary's `reserve` is `null`, `ReserveAdjusted` timeline entries are omitted and the `ClaimTriaged` entry reads "Claim assessed". Officers get the full internal view. The stored timeline keeps the internal wording; only the mapping differs.
+- **Consequences:** `ClaimSummaryDto.reserve` is nullable in the contract. A future claimant-facing event must be checked against this rule in the same place.
+
 ## Known limitations and deferred review findings
 
 Things found in review or knowingly left out, none blocking the demo:
 
 - Business gaps: no reassignment, no manager role, no multi-currency, no real identity provider (Assumptions 1 to 5).
-- Domain: submit does not validate that enum values are defined (the JSON layer already rejects unknown strings and integers); an overflowing money amount throws a raw `OverflowException` (a 500, not a 400); rejecting a claim leaves open information requests marked open; the incident-date check uses the UTC date.
+- Domain: submit does not validate that enum values are defined (the JSON layer already rejects unknown strings and integers); the incident-date check uses the UTC date.
 - API: the JWT 401 challenge has an empty body; login email match is case-sensitive; `CurrentUser` would throw (500) on an unauthenticated route; queue filters, paging and invalid `assigned` have thin test coverage; the OpenAPI document does not list 400 on the queue; the OpenAPI document and Scalar UI are exposed unconditionally (gate behind `IsDevelopment()` in production).
 - Documents: request-size attributes may be a no-op for minimal APIs (our own 400 fires first, the framework default still bounds the body); a partial file can remain if the copy fails mid-way; the form is buffered before the ownership check; no `nosniff` header; files are on local disk with no virus scan.
-- Frontend: late poll responses can overwrite fresher data, queue loads have no cancellation, `submitInfo` resets the form before success is known, the bell can show a red "0", no `en-GB` locale data is registered (relies on fallback), and the initial bundle (about 489 kB) is close to the 500 kB budget.
+- Frontend: late poll responses can overwrite fresher data, queue loads have no cancellation, no `en-GB` locale data is registered (relies on fallback), and the initial bundle (about 489 kB) is close to the 500 kB budget.
 - Tests: no assertions for settle/reject rules on boundary SLA days or 30-day exclusion with data; the Service Bus path has no integration test (README).

@@ -17,15 +17,15 @@ Every endpoint except login and health also returns **401** without a valid toke
 | POST | `/api/auth/login` | anonymous | 200 | 401 | Demo login by email, returns token and user |
 | GET | `/api/me` | any | 200 | 401 | Current user |
 | POST | `/api/claims` | Claimant | 201 (Location header) | 400, 401, 403 | Submit a claim. Priority is `Unassessed` until async triage runs |
-| GET | `/api/claims/mine` | Claimant | 200 | 401, 403 | The caller's claims, newest first |
-| GET | `/api/claims/{id}` | any | 200 | 401, 404 | Claim detail with information requests, documents and timeline. Claimant: own claims only. Officer: any claim |
+| GET | `/api/claims/mine` | Claimant | 200 | 401, 403 | The caller's claims, newest first. `reserve` is always `null` for claimants |
+| GET | `/api/claims/{id}` | any | 200 | 401, 404 | Claim detail with information requests, documents and timeline. Claimant: own claims only, with `reserve` null, no `ReserveAdjusted` entries and `ClaimTriaged` shown as "Claim assessed". Officer: any claim, full internal view |
 | POST | `/api/claims/{id}/information-requests/{requestId}/response` | Claimant | 200 | 400, 401, 403, 404, 409 | Answer an open information request. When none remain open the claim returns to `UnderReview` |
-| GET | `/api/claims` | ClaimsOfficer | 200 | 400, 401, 403 | Queue, High priority first then oldest first. Query: `status`, `market`, `type`, `priority`, `assigned` (`me`, `unassigned`, `any`), `page`, `pageSize` (1 to 100, default 20) |
+| GET | `/api/claims` | ClaimsOfficer | 200 | 400, 401, 403 | Queue, High priority first then oldest first. Query: `status`, `market`, `type`, `priority`, `assigned` (`me`, `unassigned`, `any`), `open` (`true`: exclude Settled and Rejected; the SPA's Mine tab sends it), `page`, `pageSize` (1 to 100, default 20) |
 | POST | `/api/claims/{id}/pickup` | ClaimsOfficer | 200 | 400, 401, 403, 404, 409 | Assign an unassigned `Submitted` claim to the caller. Two parallel pickups: one 200, one 409 |
 | POST | `/api/claims/{id}/information-requests` | ClaimsOfficer | 201 | 400, 401, 403, 404, 409 | Ask the claimant a question (assigned officer only) |
 | PUT | `/api/claims/{id}/reserve` | ClaimsOfficer | 200 | 400, 401, 403, 404, 409 | Set the reserve (estimated liability). Zero is allowed, negative is not |
 | POST | `/api/claims/{id}/settle` | ClaimsOfficer | 200 | 400, 401, 403, 404, 409 | Settle for `0 < amount <= claimed`. Only from `UnderReview` |
-| POST | `/api/claims/{id}/reject` | ClaimsOfficer | 200 | 400, 401, 403, 404, 409 | Reject with a required reason |
+| POST | `/api/claims/{id}/reject` | ClaimsOfficer | 200 | 400, 401, 403, 404, 409 | Reject with a required reason. Unanswered information requests are cancelled (`cancelledAt` set) |
 | POST | `/api/claims/{id}/documents` | any (owner or officer) | 201 | 400, 401, 404, 409 | Multipart upload, field `file`. PDF, JPEG or PNG, at most 10 MB, content checked against magic bytes. 409 if the claim is closed |
 | GET | `/api/claims/{id}/documents/{documentId}` | any (owner or officer) | 200 (file) | 401, 404 | Download |
 | GET | `/api/workload/me` | ClaimsOfficer | 200 | 401, 403 | The caller's open, under-review, information-requested and over-SLA counts, oldest open age, closed in 30 days, average days to close |
@@ -53,7 +53,7 @@ Property claims send `property: { "propertyAddress": "...", "damageType": "Fire|
 
 Other bodies: `{ "response": "..." }` (respond), `{ "question": "..." }` (request information), `{ "amount": 1000.00 }` (reserve), `{ "amount": 800.00, "notes": "..." }` (settle), `{ "reason": "..." }` (reject).
 
-Claim detail: `{ summary: { id, reference, type, market, status, priority, claimedAmount, reserve, assignedOfficerId, assignedOfficerName, submittedAt, ageDays }, policyNumber, incidentDate, description, motor, property, settledAmount, decisionNotes, informationRequests[], documents[], timeline[] }`. The queue returns `{ items[], page, pageSize, total }` of summaries.
+Claim detail: `{ summary: { id, reference, type, market, status, priority, claimedAmount, reserve (null for claimants), assignedOfficerId, assignedOfficerName, submittedAt, ageDays (stops at closure) }, policyNumber, incidentDate, description, motor, property, settledAmount, decisionNotes, informationRequests[] ({ id, question, requestedAt, response, respondedAt, cancelledAt }), documents[], timeline[] }`. A request is open while both `response` and `cancelledAt` are null. Money in timeline summaries is formatted en-GB, e.g. "Claim settled for £1,650.00". The queue returns `{ items[], page, pageSize, total }` of summaries.
 
 ## Error model
 

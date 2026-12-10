@@ -16,7 +16,7 @@
               {
                 "Name": "triage",
                 "Properties": {
-                  "DeadLetteringOnMessageExpiration": false,
+                  "DeadLetteringOnMessageExpiration": true,
                   "DefaultMessageTimeToLive": "P1D",
                   "LockDuration": "PT1M",
                   "MaxDeliveryCount": 10,
@@ -35,7 +35,7 @@
               {
                 "Name": "notifications",
                 "Properties": {
-                  "DeadLetteringOnMessageExpiration": false,
+                  "DeadLetteringOnMessageExpiration": true,
                   "DefaultMessageTimeToLive": "P1D",
                   "LockDuration": "PT1M",
                   "MaxDeliveryCount": 10,

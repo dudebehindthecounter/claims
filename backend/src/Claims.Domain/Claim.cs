@@ -171,6 +171,9 @@ public class Claim
     {
         ClosedAt = now;
         ReserveAmountMinor = 0;
+        // A closed claim cannot receive information, so unanswered requests are cancelled rather than left open.
+        // (Settle requires UnderReview, which means none are open; Reject can come from InformationRequested.)
+        foreach (var request in _informationRequests.Where(r => r.IsOpen)) request.Cancel(now);
     }
 
     private void Touch(DateTimeOffset now, IDomainEvent evt)

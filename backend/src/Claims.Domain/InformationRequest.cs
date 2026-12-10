@@ -20,11 +20,15 @@ public class InformationRequest
     public DateTimeOffset RequestedAt { get; private set; }
     public string? Response { get; private set; }
     public DateTimeOffset? RespondedAt { get; private set; }
-    public bool IsOpen => Response is null;
+    /// <summary>Set when the claim closed while the request was unanswered; the claimant can no longer respond.</summary>
+    public DateTimeOffset? CancelledAt { get; private set; }
+    public bool IsOpen => Response is null && CancelledAt is null;
 
     internal void Respond(string response, DateTimeOffset now)
     {
         Response = response;
         RespondedAt = now;
     }
+
+    internal void Cancel(DateTimeOffset now) => CancelledAt = now;
 }

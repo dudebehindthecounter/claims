@@ -9,6 +9,8 @@ export interface QueueFilter {
   type?: string;
   priority?: string;
   assigned?: 'me' | 'unassigned' | 'any';
+  /** true: only open claims (not Settled or Rejected). */
+  open?: boolean;
   page?: number;
 }
 

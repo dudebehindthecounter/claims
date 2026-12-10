@@ -346,7 +346,7 @@ export interface components {
             /** Format: double */
             claimedAmount: number;
             /** Format: double */
-            reserve: number;
+            reserve: null | number;
             /** Format: uuid */
             assignedOfficerId: null | string;
             assignedOfficerName: null | string;
@@ -381,6 +381,8 @@ export interface components {
             response: null | string;
             /** Format: date-time */
             respondedAt: null | string;
+            /** Format: date-time */
+            cancelledAt: null | string;
         };
         LiabilityBreakdownDto: {
             key: string;
@@ -625,6 +627,7 @@ export interface operations {
                 type?: components["schemas"]["ClaimType"];
                 priority?: components["schemas"]["ClaimPriority"];
                 assigned?: string;
+                open?: boolean;
                 page?: number;
                 pageSize?: number;
             };

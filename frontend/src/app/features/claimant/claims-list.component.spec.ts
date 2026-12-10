@@ -12,7 +12,7 @@ describe('ClaimsListComponent', () => {
     TestBed.inject(HttpTestingController).expectOne('/api/claims/mine').flush([
       {
         id: 'c1', reference: 'CLM-1', type: 'Motor', market: 'UK', status: 'Submitted', priority: 'Normal',
-        claimedAmount: 1000, reserve: 0, assignedOfficerId: null, assignedOfficerName: null,
+        claimedAmount: 1000, reserve: null, assignedOfficerId: null, assignedOfficerName: null,
         submittedAt: '2026-01-01T00:00:00Z', ageDays: 1,
       },
     ]);

@@ -22,6 +22,13 @@ describe('OfficerApiService', () => {
     call.flush({});
   });
 
+  it('queue sends open=true when asked for open claims only', () => {
+    api.queue({ assigned: 'me', open: true }).subscribe();
+    const call = http.expectOne((r) => r.url === '/api/claims');
+    expect(call.request.params.get('open')).toBe('true');
+    call.flush({ items: [], page: 1, pageSize: 20, total: 0 });
+  });
+
   it('queue maps filter to query params', () => {
     api.queue({ assigned: 'unassigned', market: 'UK' }).subscribe();
     const call = http.expectOne((r) => r.url === '/api/claims');

@@ -12,6 +12,7 @@ import { ClaimsApiService } from '../../core/api/claims-api.service';
 import { OfficerApiService } from '../../core/api/officer-api.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { moneyValidator } from '../../shared/money';
+import { saveBlob } from '../../shared/download';
 import { problemMessage } from '../../shared/problem';
 import { StatusChipComponent } from '../../shared/status-chip.component';
 import { TimelineComponent } from '../../shared/timeline.component';
@@ -107,7 +108,7 @@ import { TimelineComponent } from '../../shared/timeline.component';
         <h2>Information requests</h2>
         <ul>
           @for (r of c.informationRequests; track r.id) {
-            <li><strong>{{ r.question }}</strong> — {{ r.response ?? 'awaiting response' }}</li>
+            <li><strong>{{ r.question }}</strong> — {{ r.response ?? (r.cancelledAt ? 'cancelled (claim closed)' : 'awaiting response') }}</li>
           } @empty { <li>None.</li> }
         </ul>
       </section>
@@ -205,7 +206,7 @@ export class OfficerClaimDetailComponent {
     ctrl.updateValueAndValidity();
   }
 
-  protected run(call: Observable<ClaimDetail>): void {
+  protected run(call: Observable<ClaimDetail>, onSuccess?: () => void): void {
     this.busy.set(true);
     this.error.set(null);
     call.subscribe({
@@ -213,6 +214,7 @@ export class OfficerClaimDetailComponent {
         this.claim.set(c);
         this.applyLimits(c);
         this.busy.set(false);
+        onSuccess?.();
       },
       error: (e) => {
         this.busy.set(false);
@@ -225,8 +227,8 @@ export class OfficerClaimDetailComponent {
 
   protected submitInfo(): void {
     if (this.infoForm.invalid) return;
-    this.run(this.api.requestInfo(this.id, this.infoForm.getRawValue().question.trim()));
-    this.infoForm.reset();
+    // keep the question on failure so it can be retried
+    this.run(this.api.requestInfo(this.id, this.infoForm.getRawValue().question.trim()), () => this.infoForm.reset());
   }
 
   protected submitReserve(): void {
@@ -248,14 +250,7 @@ export class OfficerClaimDetailComponent {
   protected download(event: Event, d: DocumentDto): void {
     event.preventDefault();
     this.claimsApi.download(this.id, d.id).subscribe({
-      next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = d.fileName;
-        a.click();
-        URL.revokeObjectURL(url);
-      },
+      next: (blob) => saveBlob(blob, d.fileName),
       error: (e) => this.error.set(problemMessage(e, 'Could not download the document.')),
     });
   }

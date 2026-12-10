@@ -135,6 +135,8 @@ export class QueueComponent {
   private load(): void {
     const filter: QueueFilter = {
       assigned: this.tab(),
+      // "Mine" is the officer's working list, so closed claims are left out
+      open: this.tab() === 'me' ? true : undefined,
       market: this.market(),
       type: this.type(),
       priority: this.priority(),

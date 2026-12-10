@@ -15,7 +15,9 @@ import { NotificationsService } from '../core/api/notifications.service';
   template: `
     <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="'Notifications, ' + svc.unread().length + ' unread'">
       <mat-icon>notifications</mat-icon>
-      <span class="count" data-testid="unread-count">{{ svc.unread().length }}</span>
+      @if (svc.unread().length > 0) {
+        <span class="count" data-testid="unread-count" aria-hidden="true">{{ svc.unread().length }}</span>
+      }
     </button>
     <mat-menu #menu="matMenu">
       @for (n of svc.unread(); track n.id) {

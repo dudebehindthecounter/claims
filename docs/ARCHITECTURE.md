@@ -257,7 +257,7 @@ How the model answers the business questions:
 ## 7. Cross-cutting
 
 - **Auth:** demo login issues an HS256 JWT with `sub`, `email`, `name` and `role`. Lifetime is validated against the injected `TimeProvider` and fails closed if `nbf` or `exp` is missing. Policies `Claimant` and `Officer`.
-- **Ownership:** a claimant asking for another claimant's claim, document or notification gets 404, never 403, so existence is not leaked. Officers can see any claim; only the assigned officer can act on it.
+- **Ownership:** a claimant asking for another claimant's claim, document or notification gets 404, never 403, so existence is not leaked. Officers can see any claim; only the assigned officer can change it (request information, adjust the reserve, settle, reject). Pickup is open to any officer for an unassigned `Submitted` claim, and documents can be uploaded by the owning claimant or any officer while the claim is open. Claimants never see the reserve (summary `reserve` is null, reserve timeline entries are hidden).
 - **Concurrency:** `Claim.Version` is a concurrency token. Command endpoints retry once on `DbUpdateConcurrencyException` by reloading and re-running the domain method (`ClaimCommand.ExecuteAsync`), so background triage cannot cause a spurious 409, while a genuine conflict (two parallel pickups) still returns 409.
 - **Errors:** RFC 7807 problem details from one exception handler (`DomainExceptionHandler`).
 - **Contract:** the OpenAPI document is generated from the endpoint metadata at build time into `docs/openapi.json`; the Angular app generates its types from it (`npm run gen:api`).

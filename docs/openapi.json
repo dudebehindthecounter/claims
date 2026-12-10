@@ -207,6 +207,13 @@
             }
           },
           {
+            "name": "open",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -1497,7 +1504,10 @@
             "format": "double"
           },
           "reserve": {
-            "type": "number",
+            "type": [
+              "null",
+              "number"
+            ],
             "format": "double"
           },
           "assignedOfficerId": {
@@ -1581,7 +1591,8 @@
           "question",
           "requestedAt",
           "response",
-          "respondedAt"
+          "respondedAt",
+          "cancelledAt"
         ],
         "type": "object",
         "properties": {
@@ -1603,6 +1614,13 @@
             ]
           },
           "respondedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "cancelledAt": {
             "type": [
               "null",
               "string"

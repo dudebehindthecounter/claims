@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Claims.Domain;
 
 public interface IDomainEvent
@@ -14,7 +16,7 @@ public record ClaimSubmitted(Guid ClaimId, DateTimeOffset OccurredAt, Guid Claim
 
 public record ClaimTriaged(Guid ClaimId, DateTimeOffset OccurredAt, ClaimPriority Priority, long ReserveMinor) : IDomainEvent
 {
-    public string Summary => $"Triaged as {Priority} priority, reserve {Money.FromMinor(ReserveMinor):0.00}";
+    public string Summary => $"Triaged as {Priority} priority, reserve {Gbp.Format(ReserveMinor)}";
 }
 
 public record ClaimAssigned(Guid ClaimId, DateTimeOffset OccurredAt, Guid OfficerId) : IDomainEvent
@@ -34,12 +36,12 @@ public record InformationProvided(Guid ClaimId, DateTimeOffset OccurredAt, Guid 
 
 public record ReserveAdjusted(Guid ClaimId, DateTimeOffset OccurredAt, long OldMinor, long NewMinor) : IDomainEvent
 {
-    public string Summary => $"Reserve adjusted from {Money.FromMinor(OldMinor):0.00} to {Money.FromMinor(NewMinor):0.00}";
+    public string Summary => $"Reserve adjusted from {Gbp.Format(OldMinor)} to {Gbp.Format(NewMinor)}";
 }
 
 public record ClaimSettled(Guid ClaimId, DateTimeOffset OccurredAt, Guid ClaimantId, long AmountMinor) : IDomainEvent
 {
-    public string Summary => $"Claim settled for {Money.FromMinor(AmountMinor):0.00}";
+    public string Summary => $"Claim settled for {Gbp.Format(AmountMinor)}";
 }
 
 public record ClaimRejected(Guid ClaimId, DateTimeOffset OccurredAt, Guid ClaimantId, string Reason) : IDomainEvent
@@ -50,4 +52,12 @@ public record ClaimRejected(Guid ClaimId, DateTimeOffset OccurredAt, Guid Claima
 public record DocumentUploaded(Guid ClaimId, DateTimeOffset OccurredAt, Guid DocumentId, string FileName) : IDomainEvent
 {
     public string Summary => $"Document uploaded: {FileName}";
+}
+
+/// <summary>Formats minor units for event summaries as GBP (Assumption 1), independent of the server's culture.</summary>
+internal static class Gbp
+{
+    private static readonly CultureInfo EnGb = CultureInfo.GetCultureInfo("en-GB");
+
+    public static string Format(long minor) => string.Create(EnGb, $"£{Money.FromMinor(minor):N2}");
 }

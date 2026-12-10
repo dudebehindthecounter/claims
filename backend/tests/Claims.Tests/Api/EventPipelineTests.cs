@@ -57,8 +57,11 @@ public class EventPipelineTests : IClassFixture<ClaimsApiFactory>
         });
 
         Assert.Equal(ClaimPriority.High, detail!.Summary.Priority);
-        Assert.Equal(12000m, detail.Summary.Reserve);
+        Assert.Null(detail.Summary.Reserve); // claimants never see the reserve
         Assert.Contains(detail.Timeline, t => t.EventType == "ClaimTriaged");
+        var olivia = await _factory.ClientForAsync("olivia@officer.demo");
+        var internalView = await olivia.GetFromJsonAsync<ClaimDetailDto>($"/api/claims/{created.Summary.Id}", ClaimsApiFactory.Json);
+        Assert.Equal(12000m, internalView!.Summary.Reserve);
     }
 
     [Fact]

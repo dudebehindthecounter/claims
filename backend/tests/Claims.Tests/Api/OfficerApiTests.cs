@@ -181,6 +181,97 @@ public class OfficerApiTests : IClassFixture<ClaimsApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    private async Task<Guid> ReserveAdjustedClaimAsync()
+    {
+        var id = await SubmitAsAliceAsync(2500m);
+        var olivia = await PickedUpByOliviaAsync(id);
+        Assert.Equal(HttpStatusCode.OK,
+            (await olivia.PutAsJsonAsync($"/api/claims/{id}/reserve", new AdjustReserveRequest(800m), ClaimsApiFactory.Json)).StatusCode);
+        return id;
+    }
+
+    [Fact]
+    public async Task Claimant_detail_hides_reserve_and_reserve_timeline()
+    {
+        var id = await ReserveAdjustedClaimAsync();
+        var alice = await _factory.ClientForAsync("alice@claimant.demo");
+
+        var detail = (await alice.GetFromJsonAsync<ClaimDetailDto>($"/api/claims/{id}", ClaimsApiFactory.Json))!;
+
+        Assert.Null(detail.Summary.Reserve);
+        Assert.DoesNotContain(detail.Timeline, t => t.EventType == nameof(ReserveAdjusted));
+        Assert.DoesNotContain(detail.Timeline, t => t.Summary.Contains("reserve", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(detail.Timeline, t => t.EventType == nameof(ClaimTriaged) && t.Summary == "Claim assessed");
+    }
+
+    [Fact]
+    public async Task Claimant_mine_list_hides_reserve()
+    {
+        var id = await ReserveAdjustedClaimAsync();
+        var alice = await _factory.ClientForAsync("alice@claimant.demo");
+
+        var mine = (await alice.GetFromJsonAsync<ClaimSummaryDto[]>("/api/claims/mine", ClaimsApiFactory.Json))!;
+
+        Assert.Contains(mine, c => c.Id == id);
+        Assert.All(mine, c => Assert.Null(c.Reserve));
+    }
+
+    [Fact]
+    public async Task Officer_detail_still_shows_reserve()
+    {
+        var id = await ReserveAdjustedClaimAsync();
+        var olivia = await _factory.ClientForAsync("olivia@officer.demo");
+
+        var detail = (await olivia.GetFromJsonAsync<ClaimDetailDto>($"/api/claims/{id}", ClaimsApiFactory.Json))!;
+        var queue = (await olivia.GetFromJsonAsync<PagedResult<ClaimSummaryDto>>(
+            "/api/claims?assigned=me&pageSize=100", ClaimsApiFactory.Json))!;
+
+        Assert.Equal(800m, detail.Summary.Reserve);
+        Assert.Contains(detail.Timeline, t => t.Summary == "Reserve adjusted from £2,500.00 to £800.00");
+        Assert.Contains(detail.Timeline, t => t.EventType == nameof(ClaimTriaged) && t.Summary.Contains("reserve £2,500.00"));
+        Assert.Equal(800m, queue.Items.Single(c => c.Id == id).Reserve);
+    }
+
+    [Fact]
+    public async Task Queue_open_filter_excludes_closed_claims()
+    {
+        using var factory = new ClaimsApiFactory();
+        var open = await SubmitAsAliceAsync(factory, 500m);
+        var closed = await SubmitAsAliceAsync(factory, 600m);
+        var olivia = await factory.ClientForAsync("olivia@officer.demo");
+        foreach (var id in new[] { open, closed })
+            Assert.Equal(HttpStatusCode.OK, (await olivia.PostAsync($"/api/claims/{id}/pickup", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await olivia.PostAsJsonAsync($"/api/claims/{closed}/settle",
+            new SettleRequest(100m, null), ClaimsApiFactory.Json)).StatusCode);
+
+        var openOnly = (await olivia.GetFromJsonAsync<PagedResult<ClaimSummaryDto>>(
+            "/api/claims?assigned=me&open=true", ClaimsApiFactory.Json))!;
+        var all = (await olivia.GetFromJsonAsync<PagedResult<ClaimSummaryDto>>(
+            "/api/claims?assigned=me", ClaimsApiFactory.Json))!;
+
+        Assert.Equal([open], openOnly.Items.Select(c => c.Id).ToArray());
+        Assert.Equal(1, openOnly.Total);
+        Assert.Equal(2, all.Total);
+    }
+
+    [Fact]
+    public void Age_of_a_closed_claim_stops_at_ClosedAt()
+    {
+        var submitted = new DateTimeOffset(2026, 11, 1, 9, 0, 0, TimeSpan.Zero);
+        var officer = Guid.NewGuid();
+        var claim = Claim.Submit(new NewClaim(Guid.NewGuid(), ClaimType.Motor, Market.UK, "POL-1", new DateOnly(2026, 10, 30),
+            "x", 10_000, new MotorDetails("AB12 CDE", false), null), submitted);
+        claim.PickUp(officer, submitted);
+        claim.Settle(officer, 5_000, null, submitted.AddDays(3));
+
+        var later = submitted.AddDays(30);
+        Assert.Equal(3, ClaimQueries.ToSummary(claim, null, later, includeReserve: true).AgeDays);
+
+        var stillOpen = Claim.Submit(new NewClaim(Guid.NewGuid(), ClaimType.Motor, Market.UK, "POL-2", new DateOnly(2026, 10, 30),
+            "x", 10_000, new MotorDetails("AB12 CDE", false), null), submitted);
+        Assert.Equal(30, ClaimQueries.ToSummary(stillOpen, null, later, includeReserve: true).AgeDays);
+    }
+
     [Fact]
     public async Task Queue_orders_high_priority_first()
     {
