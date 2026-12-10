@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatSidenav, MatSidenavModule } from '@angular/material/sidenav';
+import { MatSidenav, MatSidenavContent, MatSidenavModule } from '@angular/material/sidenav';
 import { filter, map } from 'rxjs';
 import { NotificationsBellComponent } from '../shared/notifications-bell.component';
 import { AuthService } from '../core/auth/auth.service';
@@ -58,14 +58,14 @@ const OFFICER_NAV: NavItem[] = [
           }
           <div class="context">
             <span class="area">{{ areaLabel() }}</span>
-            <span class="page">{{ titles.pageTitle() }}</span>
+            <span class="page-name">{{ titles.pageTitle() }}</span>
           </div>
           @if (auth.user(); as user) {
             <app-notifications-bell />
             <button mat-button type="button" class="user" [matMenuTriggerFor]="userMenu" [attr.aria-label]="'Account menu for ' + user.displayName">
               <span class="avatar" aria-hidden="true">{{ userInitials() }}</span>
               <span class="who"><span class="name">{{ user.displayName }}</span><span class="role">{{ roleLabel(user.role) }}</span></span>
-              <mat-icon class="caret" aria-hidden="true">expand_more</mat-icon>
+              <mat-icon class="caret" iconPositionEnd aria-hidden="true">expand_more</mat-icon>
             </button>
             <mat-menu #userMenu="matMenu" xPosition="before" class="app-menu">
               <div class="menu-head">
@@ -99,7 +99,7 @@ const OFFICER_NAV: NavItem[] = [
     .topbar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 24px; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--app-color-border); }
     .context { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
     .area { font-size: 12px; color: var(--app-color-text-secondary); }
-    .page { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .page-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .user { height: 44px; padding: 0 8px; --mat-button-text-label-text-color: var(--app-color-text); }
     .avatar { width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--app-color-primary-soft); color: var(--app-color-primary-strong); font-size: 13px; font-weight: 700; flex: none; }
     .avatar.lg { width: 40px; height: 40px; }
@@ -108,7 +108,8 @@ const OFFICER_NAV: NavItem[] = [
     .caret { margin: 0 0 0 4px; }
     .menu-head { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--app-color-border); margin-bottom: 4px; font-size: 13px; line-height: 1.4; }
     main { padding: 24px; flex: 1; }
-    @media (max-width: 959.98px) { .topbar { padding: 0 8px 0 4px; } main { padding: 16px; } }
+    @media (max-width: 1279.98px) { main { padding: 20px 16px; } }
+    @media (max-width: 959.98px) { .topbar { padding: 0 8px 0 4px; } }
     @media (max-width: 599.98px) { .who, .caret, .area { display: none; } }
   `,
 })
@@ -117,6 +118,7 @@ export class ShellComponent {
   protected readonly titles = inject(AppTitleStrategy);
   private readonly router = inject(Router);
   private readonly drawer = viewChild.required<MatSidenav>('drawer');
+  private readonly content = viewChild(MatSidenavContent);
   protected readonly product = PRODUCT_NAME;
 
   protected readonly mobile = toSignal(
@@ -133,6 +135,13 @@ export class ShellComponent {
 
   protected roleLabel(role: string): string {
     return role === 'ClaimsOfficer' ? 'Claims officer' : role;
+  }
+
+  constructor() {
+    // The sidenav content is the scroll container, so reset it on each navigation (the router only scrolls the window).
+    this.router.events
+      .pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed())
+      .subscribe(() => this.content()?.scrollTo({ top: 0 }));
   }
 
   protected closeOnMobile(): void {

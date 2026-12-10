@@ -43,11 +43,11 @@ export interface Crumb {
     .crumbs a { color: var(--app-color-text-subtle); text-decoration: none; }
     .crumbs a:hover { color: var(--app-color-primary); text-decoration: underline; }
     .row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--app-space-4); flex-wrap: wrap; }
-    .titles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--app-space-2) var(--app-space-3); min-width: 0; }
+    .titles { flex: 1 1 320px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--app-space-2) var(--app-space-3); min-width: 0; }
     h1 { font-size: 24px; line-height: 32px; font-weight: 700; }
     .meta { display: contents; }
     .subtitle { flex-basis: 100%; margin: 0; color: var(--app-color-text-subtle); }
-    .actions { display: flex; gap: var(--app-space-2); align-items: center; flex-wrap: wrap; }
+    .actions { flex: none; display: flex; gap: var(--app-space-2); align-items: center; flex-wrap: wrap; }
     .actions:empty { display: none; }
   `,
 })

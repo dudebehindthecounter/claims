@@ -1,0 +1,108 @@
+<div class="page">
+  <app-page-header title="Claims queue" subtitle="High priority first, then oldest first. Pick up a claim to start working on it." />
+
+  <div class="card">
+    <div class="tabs" role="tablist" aria-label="Queue" (keydown)="onTabKey($event)">
+      @for (t of tabs; track t.value) {
+        <button type="button" role="tab" class="tab" [id]="'tab-' + t.value" aria-controls="queue-panel"
+                [attr.aria-selected]="tab() === t.value" [attr.tabindex]="tab() === t.value ? 0 : -1" (click)="setTab(t.value)">
+          {{ t.label }}
+          @if (counts()[t.value] !== undefined) { <span class="count num">{{ counts()[t.value] }}</span> }
+        </button>
+      }
+    </div>
+
+    <div class="filters" role="group" aria-label="Filters">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Market</mat-label>
+        <mat-select [value]="market()" (selectionChange)="setFilter('market', $event.value)">
+          <mat-option value="">Any market</mat-option>
+          @for (m of markets; track m) { <mat-option [value]="m">{{ m }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Type</mat-label>
+        <mat-select [value]="type()" (selectionChange)="setFilter('type', $event.value)">
+          <mat-option value="">Any type</mat-option>
+          <mat-option value="Motor">Motor</mat-option>
+          <mat-option value="Property">Property</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Priority</mat-label>
+        <mat-select [value]="priority()" (selectionChange)="setFilter('priority', $event.value)">
+          <mat-option value="">Any priority</mat-option>
+          <mat-option value="High">High</mat-option>
+          <mat-option value="Normal">Normal</mat-option>
+          <mat-option value="Unassessed">Unassessed</mat-option>
+        </mat-select>
+      </mat-form-field>
+      @if (hasFilters()) {
+        <button mat-button type="button" class="clear" (click)="clearFilters()"><mat-icon>filter_alt_off</mat-icon>Clear filters</button>
+      }
+    </div>
+
+    @if (error()) {
+      <div class="pad"><p role="alert" class="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error() }}</span></p></div>
+    }
+
+    <div id="queue-panel" role="tabpanel" [attr.aria-labelledby]="'tab-' + tab()" class="panel">
+      @if (loading() && items().length) { <mat-progress-bar mode="indeterminate" class="refresh" aria-label="Refreshing the queue" /> }
+      @if (items().length) {
+        <div class="table-wrap">
+          <table class="data-table">
+            <caption class="sr-only">{{ tab() === 'me' ? 'Claims assigned to me' : 'Unassigned claims' }}</caption>
+            <thead>
+              <tr><th scope="col">Reference</th><th scope="col">Type</th><th scope="col">Market</th><th scope="col">Status</th>
+                <th scope="col">Priority</th><th scope="col" class="num">Claimed</th><th scope="col">Age</th>
+                <th scope="col"><span class="sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody>
+              @for (c of items(); track c.id) {
+                <tr class="clickable" (click)="open(c)">
+                  <td><a class="ref" [routerLink]="['claims', c.id]" (click)="$event.stopPropagation()">{{ c.reference }}</a>
+                    <span class="sub">{{ c.submittedAt | date: 'd MMM y' }}</span></td>
+                  <td><span class="type-cell" [title]="c.type"><mat-icon aria-hidden="true">{{ typeIcon(c.type) }}</mat-icon><span class="sr-only">{{ c.type }}</span></span></td>
+                  <td>{{ c.market }}</td>
+                  <td><app-status-chip [status]="c.status" /></td>
+                  <td><app-priority-badge [priority]="c.priority" /></td>
+                  <td class="num">{{ c.claimedAmount | gbp }}</td>
+                  <td class="age"><span class="num">{{ c.ageDays | age }}</span>
+                    @if (overSla(c)) { <span class="tag danger"><mat-icon aria-hidden="true">schedule</mat-icon>Over SLA</span> }</td>
+                  <td class="right">
+                    @if (tab() === 'unassigned') {
+                      <button mat-stroked-button type="button" class="compact" [disabled]="busyId() === c.id" (click)="$event.stopPropagation(); pickup(c)"
+                              [attr.aria-label]="'Pick up ' + c.reference">Pick up</button>
+                    } @else {
+                      <mat-icon class="chev" aria-hidden="true">chevron_right</mat-icon>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span class="muted num">{{ rangeLabel() }}</span>
+          <span class="muted num">Page {{ page() }} of {{ pages() }}</span>
+          <button mat-icon-button type="button" aria-label="Previous page" [disabled]="page() <= 1 || loading()" (click)="go(page() - 1)"><mat-icon>chevron_left</mat-icon></button>
+          <button mat-icon-button type="button" aria-label="Next page" [disabled]="page() >= pages() || loading()" (click)="go(page() + 1)"><mat-icon>chevron_right</mat-icon></button>
+        </div>
+      } @else if (loading()) {
+        <app-skeleton variant="table" [rows]="6" label="Loading the queue" />
+      } @else if (!error()) {
+        @if (hasFilters()) {
+          <app-empty-state icon="filter_alt" title="No claims match these filters" message="Try a different market, type or priority.">
+            <button mat-stroked-button type="button" (click)="clearFilters()">Clear filters</button>
+          </app-empty-state>
+        } @else if (tab() === 'unassigned') {
+          <app-empty-state icon="task_alt" title="The queue is clear" message="Every submitted claim has been picked up. New claims appear here automatically." />
+        } @else {
+          <app-empty-state icon="inbox" title="Nothing assigned to you" message="Pick up a claim from the Unassigned tab to start working on it.">
+            <button mat-stroked-button type="button" (click)="setTab('unassigned')">View unassigned claims</button>
+          </app-empty-state>
+        }
+      }
+    </div>
+  </div>
+</div>

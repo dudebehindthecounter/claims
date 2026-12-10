@@ -1,0 +1,219 @@
+<div class="page">
+  @if (claim(); as c) {
+    <app-page-header
+      [title]="c.summary.reference"
+      [breadcrumb]="[{ label: 'Claims queue', link: '/officer' }, { label: c.summary.reference }]"
+      [subtitle]="'Submitted ' + (c.summary.submittedAt | date: 'd MMM y') + ' · ' + (c.summary.ageDays | age)"
+    >
+      <app-status-chip meta [status]="c.summary.status" />
+      <app-priority-badge meta [priority]="c.summary.priority" pendingLabel="Unassessed" />
+      @if (overSla()) { <span meta class="tag danger"><mat-icon aria-hidden="true">schedule</mat-icon>Over SLA</span> }
+    </app-page-header>
+  } @else {
+    <app-page-header title="Claim details" [breadcrumb]="[{ label: 'Claims queue', link: '/officer' }, { label: 'Claim details' }]" />
+  }
+
+  @if (error()) {
+    <p role="alert" class="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error() }}</span></p>
+  }
+
+  @if (claim(); as c) {
+    <div class="detail-grid">
+      <div class="main">
+        @if (c.decisionNotes || c.settledAmount !== null) {
+          <div class="alert" [class.success]="c.summary.status === 'Settled'">
+            <mat-icon aria-hidden="true">{{ c.summary.status === 'Settled' ? 'check_circle' : 'cancel' }}</mat-icon>
+            <div>
+              <strong>{{ c.summary.status === 'Settled' ? 'Settled for ' + (c.settledAmount | gbp) : 'Rejected' }}</strong>
+              @if (c.decisionNotes) { <div class="notes"><span class="muted">Decision notes: </span>{{ c.decisionNotes }}</div> }
+            </div>
+          </div>
+        }
+
+        <section class="card" aria-labelledby="summary-h">
+          <div class="card-head"><h2 id="summary-h">Summary</h2></div>
+          <div class="card-body">
+            <dl class="facts">
+              <div><dt>Claim type</dt><dd><span class="type-cell"><mat-icon aria-hidden="true">{{ typeIcon(c.summary.type) }}</mat-icon>{{ c.summary.type }}</span></dd></div>
+              <div><dt>Market</dt><dd>{{ c.summary.market }}</dd></div>
+              <div><dt>Policy number</dt><dd class="mono">{{ c.policyNumber }}</dd></div>
+              <div><dt>Incident date</dt><dd>{{ c.incidentDate | date: 'd MMM y' : 'UTC' }}</dd></div>
+              @if (c.motor; as m) {
+                <div><dt>Vehicle</dt><dd class="mono">{{ m.vehicleRegistration }}</dd></div>
+                <div><dt>Third party involved</dt><dd>{{ m.thirdPartyInvolved ? 'Yes' : 'No' }}</dd></div>
+              }
+              @if (c.property; as p) {
+                <div class="wide-2"><dt>Property</dt><dd>{{ p.propertyAddress }}</dd></div>
+                <div><dt>Damage type</dt><dd>{{ p.damageType }}</dd></div>
+              }
+              <div class="wide"><dt>Description</dt><dd>{{ c.description }}</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="req-h">
+          <div class="card-head"><h2 id="req-h">Information requests</h2><span class="muted">{{ c.informationRequests.length }}</span></div>
+          <div class="card-body stack">
+            @for (r of c.informationRequests; track r.id) {
+              <div class="callout" [class.answered]="r.response !== null" [class.cancelled]="r.cancelledAt !== null">
+                <div class="q-head">
+                  <mat-icon aria-hidden="true">{{ r.response !== null ? 'check_circle_outline' : r.cancelledAt ? 'block' : 'help_outline' }}</mat-icon>
+                  <span class="who">{{ r.response !== null ? 'Answered' : r.cancelledAt ? 'Cancelled (claim closed)' : 'Awaiting response' }}</span>
+                  <time class="muted" [attr.datetime]="r.requestedAt" [title]="r.requestedAt | date: 'd MMM y, HH:mm'">Asked {{ r.requestedAt | relativeTime }}</time>
+                </div>
+                <p class="question">{{ r.question }}</p>
+                @if (r.response !== null) {
+                  <div class="answer"><span class="muted">Claimant replied{{ r.respondedAt ? ' ' + (r.respondedAt | relativeTime) : '' }}</span><p>{{ r.response }}</p></div>
+                }
+              </div>
+            } @empty {
+              <p class="muted none">No information requested yet.</p>
+            }
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="docs-h">
+          <div class="card-head"><h2 id="docs-h">Documents</h2><span class="muted">{{ c.documents.length }} {{ c.documents.length === 1 ? 'file' : 'files' }}</span></div>
+          <div class="card-body">
+            @if (c.documents.length) {
+              <ul class="files">
+                @for (d of c.documents; track d.id) {
+                  <li>
+                    <span class="file-icon" aria-hidden="true"><mat-icon>{{ fileIcon(d) }}</mat-icon></span>
+                    <span class="file-text"><span class="file-name">{{ d.fileName }}</span>
+                      <span class="muted">{{ d.sizeBytes | fileSize }} · uploaded {{ d.uploadedAt | date: 'd MMM y' }}</span></span>
+                    <button mat-icon-button type="button" (click)="download($event, d)" [attr.aria-label]="'Download ' + d.fileName"><mat-icon>download</mat-icon></button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="muted none">The claimant hasn't uploaded any documents.</p>
+            }
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="tl-h">
+          <div class="card-head"><h2 id="tl-h">Timeline</h2></div>
+          <div class="card-body"><app-timeline [entries]="c.timeline" /></div>
+        </section>
+      </div>
+
+      <aside class="aside" aria-label="Claim overview and actions">
+        <div class="card">
+          <div class="card-head"><h2>Amounts</h2></div>
+          <div class="card-body">
+            <dl class="amounts">
+              <div class="lead"><dt>Claimed</dt><dd>{{ c.summary.claimedAmount | gbp }}</dd></div>
+              <div><dt>Reserve</dt><dd>{{ c.summary.reserve === null ? 'Not set' : (c.summary.reserve | gbp) }}</dd></div>
+              @if (c.settledAmount !== null) { <div><dt>Settled</dt><dd>{{ c.settledAmount | gbp }}</dd></div> }
+            </dl>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Assigned officer</h2></div>
+          <div class="card-body officer">
+            <span class="avatar" [class.empty]="!c.summary.assignedOfficerName" aria-hidden="true">
+              @if (c.summary.assignedOfficerName) { {{ initialsOf(c.summary.assignedOfficerName) }} } @else { <mat-icon>person_outline</mat-icon> }
+            </span>
+            <span><strong>{{ c.summary.assignedOfficerName ?? 'Unassigned' }}</strong>
+              @if (isMine()) { <br /><span class="muted">That's you</span> }</span>
+          </div>
+        </div>
+
+        <section class="card actions" aria-labelledby="actions-h">
+          <div class="card-head"><h2 id="actions-h">Actions</h2></div>
+          @if (busy()) { <mat-progress-bar mode="indeterminate" aria-label="Working" /> }
+          <div class="card-body stack">
+            @if (canPickup()) {
+              <p class="muted lead-text">This claim is waiting for an officer.</p>
+              <button mat-flat-button type="button" class="block" data-testid="pickup" [disabled]="busy()" (click)="pickup()">
+                <mat-icon>assignment_ind</mat-icon>Pick up
+              </button>
+            }
+
+            @if (canRequestInfo()) {
+              <details class="panel">
+                <summary><mat-icon aria-hidden="true">help_outline</mat-icon>Request information</summary>
+                <form [formGroup]="infoForm" (ngSubmit)="submitInfo()" class="panel-body">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Question for the claimant</mat-label>
+                    <textarea matInput rows="3" [formControl]="infoForm.controls.question"></textarea>
+                    <mat-hint>The claimant is notified and the claim moves to Information requested</mat-hint>
+                    <mat-error>Enter a question</mat-error>
+                  </mat-form-field>
+                  <button mat-stroked-button type="submit" data-testid="request-info" [disabled]="busy() || infoForm.invalid">Send request</button>
+                </form>
+              </details>
+            }
+
+            @if (canReserve()) {
+              <details class="panel">
+                <summary><mat-icon aria-hidden="true">account_balance</mat-icon>Adjust reserve</summary>
+                <form [formGroup]="reserveForm" (ngSubmit)="submitReserve()" class="panel-body">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Reserve (GBP)</mat-label>
+                    <span matTextPrefix>£&nbsp;</span>
+                    <input matInput type="number" step="0.01" inputmode="decimal" class="num" [formControl]="reserveForm.controls.amount" />
+                    <mat-hint>Current: {{ c.summary.reserve === null ? 'not set' : (c.summary.reserve | gbp) }}</mat-hint>
+                    @if (reserveForm.controls.amount.hasError('required')) { <mat-error>Amount is required</mat-error> }
+                    @if (reserveForm.controls.amount.hasError('positive')) { <mat-error>Cannot be negative</mat-error> }
+                    @if (reserveForm.controls.amount.hasError('decimals')) { <mat-error>At most 2 decimal places</mat-error> }
+                  </mat-form-field>
+                  <button mat-stroked-button type="submit" data-testid="reserve" [disabled]="busy() || reserveForm.invalid">Update reserve</button>
+                </form>
+              </details>
+            }
+
+            @if (canSettle()) {
+              <details class="panel">
+                <summary><mat-icon aria-hidden="true">check_circle_outline</mat-icon>Settle</summary>
+                <form [formGroup]="settleForm" (ngSubmit)="submitSettle()" class="panel-body">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Settlement (GBP)</mat-label>
+                    <span matTextPrefix>£&nbsp;</span>
+                    <input matInput type="number" step="0.01" inputmode="decimal" class="num" [formControl]="settleForm.controls.amount" />
+                    <mat-hint>Up to the claimed {{ c.summary.claimedAmount | gbp }}</mat-hint>
+                    @if (settleForm.controls.amount.hasError('required')) { <mat-error>Amount is required</mat-error> }
+                    @if (settleForm.controls.amount.hasError('positive')) { <mat-error>Must be greater than 0</mat-error> }
+                    @if (settleForm.controls.amount.hasError('decimals')) { <mat-error>At most 2 decimal places</mat-error> }
+                    @if (settleForm.controls.amount.hasError('max')) { <mat-error>Cannot exceed the claimed amount</mat-error> }
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Notes (optional)</mat-label>
+                    <input matInput [formControl]="settleForm.controls.notes" />
+                  </mat-form-field>
+                  <button mat-flat-button type="submit" data-testid="settle" [disabled]="busy() || settleForm.invalid">Settle claim…</button>
+                </form>
+              </details>
+            }
+
+            @if (canReject()) {
+              <details class="panel">
+                <summary><mat-icon aria-hidden="true">block</mat-icon>Reject</summary>
+                <form [formGroup]="rejectForm" (ngSubmit)="submitReject()" class="panel-body">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Rejection reason</mat-label>
+                    <textarea matInput rows="3" [formControl]="rejectForm.controls.reason"></textarea>
+                    <mat-hint>Shared with the claimant</mat-hint>
+                    <mat-error>Enter a reason</mat-error>
+                  </mat-form-field>
+                  <button mat-stroked-button type="submit" class="danger" data-testid="reject" [disabled]="busy() || rejectForm.invalid">Reject claim…</button>
+                </form>
+              </details>
+            }
+
+            @if (!canPickup() && !canRequestInfo() && !canReserve() && !canSettle() && !canReject()) {
+              <p class="muted none">{{ noActionReason() }}</p>
+            }
+          </div>
+        </section>
+      </aside>
+    </div>
+  } @else if (!error()) {
+    <div class="detail-grid">
+      <div class="main"><div class="card"><app-skeleton [rows]="6" label="Loading the claim" class="card-body" /></div></div>
+      <div class="aside"><div class="card"><app-skeleton [rows]="4" class="card-body" /></div></div>
+    </div>
+  }
+</div>

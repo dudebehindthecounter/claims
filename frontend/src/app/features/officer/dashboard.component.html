@@ -1,0 +1,123 @@
+<div class="page">
+  <app-page-header title="Dashboard" subtitle="Your workload, the team's queue and outstanding liability, in GBP.">
+    <a actions mat-stroked-button routerLink="/officer"><mat-icon>inbox</mat-icon>Open the queue</a>
+  </app-page-header>
+
+  @if (error()) {
+    <p role="alert" class="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error() }}</span></p>
+  }
+
+  <section aria-labelledby="kpi-h">
+    <h2 id="kpi-h" class="sr-only">Key figures</h2>
+    @if (mine() && team() && liability()) {
+      <div class="kpis">
+        <div class="kpi headline" data-testid="outstanding-reserve">
+          <span class="kpi-icon" aria-hidden="true"><mat-icon>account_balance</mat-icon></span>
+          <span class="label">Outstanding liability</span>
+          <span class="value num">{{ liability()!.outstandingReserve | gbp }}</span>
+          <span class="sub">Reserve across {{ liability()!.openClaims }} open {{ liability()!.openClaims === 1 ? 'claim' : 'claims' }}
+            · claimed {{ liability()!.outstandingClaimed | gbp }}</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-icon" aria-hidden="true"><mat-icon>assignment_ind</mat-icon></span>
+          <span class="label">Open claims assigned to me</span>
+          <span class="value num">{{ mine()!.openAssigned }}</span>
+          <span class="sub">{{ mine()!.underReview }} under review · {{ mine()!.informationRequested }} awaiting information</span>
+        </div>
+        <div class="kpi" [class.danger]="mine()!.overSla > 0">
+          <span class="kpi-icon" aria-hidden="true"><mat-icon>schedule</mat-icon></span>
+          <span class="label">Over SLA</span>
+          <span class="value num">{{ mine()!.overSla }}</span>
+          <span class="sub">{{ mine()!.overSla > 0 ? 'Of my claims, open more than 14 days' : 'None of my claims is past 14 days' }}</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-icon" aria-hidden="true"><mat-icon>inbox</mat-icon></span>
+          <span class="label">Unassigned queue</span>
+          <span class="value num">{{ team()!.unassigned }}</span>
+          <span class="sub">{{ team()!.oldestUnassignedAgeDays === null ? 'Nothing waiting' : 'Oldest ' + (team()!.oldestUnassignedAgeDays | age) }}</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-icon" aria-hidden="true"><mat-icon>task_alt</mat-icon></span>
+          <span class="label">Settled, last 30 days</span>
+          <span class="value num">{{ liability()!.settledLast30Days }}</span>
+          <span class="sub num">{{ liability()!.settledAmountLast30Days | gbp }} paid</span>
+        </div>
+      </div>
+    } @else if (!error()) {
+      <app-skeleton variant="tiles" [rows]="5" label="Loading key figures" />
+    }
+  </section>
+
+  @if (mine(); as m) {
+    <section class="card strip" aria-labelledby="me-h">
+      <h2 id="me-h" class="strip-title">My performance</h2>
+      <dl>
+        <div><dt>Closed in 30 days</dt><dd class="num">{{ m.closedLast30Days }}</dd></div>
+        <div><dt>Average days to close</dt><dd class="num">{{ m.avgDaysToClose === null ? '–' : (m.avgDaysToClose | number: '1.0-1') }}</dd></div>
+        <div><dt>Oldest open claim</dt><dd class="num">{{ m.oldestOpenAgeDays === null ? '–' : (m.oldestOpenAgeDays | age) }}</dd></div>
+      </dl>
+    </section>
+  }
+
+  <section aria-labelledby="liab-h" class="stack-lg">
+    <h2 id="liab-h" class="section-title">Liability breakdown</h2>
+    @if (liability(); as l) {
+      <div class="breakdowns">
+        @for (g of groups(l); track g.title) {
+          <div class="card">
+            <div class="card-head"><h3>{{ g.title }}</h3></div>
+            <table class="data-table" [attr.aria-label]="'Liability ' + g.title.toLowerCase()">
+              <thead><tr><th scope="col">{{ g.column }}</th><th scope="col" class="num">Open</th><th scope="col" class="num">Reserve</th></tr></thead>
+              <tbody>
+                @for (r of g.rows; track r.key) {
+                  <tr>
+                    <td>
+                      <span class="key">{{ g.title === 'By status' ? statusLabel(r.key) : r.key }}</span>
+                      <span class="bar" aria-hidden="true"><span [style.width.%]="share(r.outstandingReserve, l.outstandingReserve)"></span></span>
+                    </td>
+                    <td class="num">{{ r.openClaims }}</td>
+                    <td class="num">{{ r.outstandingReserve | gbp }}<span class="sub">{{ share(r.outstandingReserve, l.outstandingReserve) | number: '1.0-0' }}%</span></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="3" class="muted">No open claims.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    } @else if (!error()) {
+      <div class="card"><app-skeleton variant="table" [rows]="4" label="Loading liability" /></div>
+    }
+  </section>
+
+  <section aria-labelledby="team-h" class="stack-lg">
+    <h2 id="team-h" class="section-title">Team workload</h2>
+    <div class="card">
+      @if (team(); as t) {
+        <div class="table-wrap">
+          <table class="data-table" aria-label="Team workload">
+            <thead><tr><th scope="col">Officer</th><th scope="col" class="num">Open</th><th scope="col" class="num">Over SLA</th><th scope="col" class="num">Closed in 30 days</th></tr></thead>
+            <tbody>
+              @for (o of t.officers; track o.officerId) {
+                <tr [class.me]="o.officerId === meId()">
+                  <td><span class="officer"><span class="avatar" aria-hidden="true">{{ initialsOf(o.name) }}</span>{{ o.name }}
+                    @if (o.officerId === meId()) { <span class="tag">You</span> }</span></td>
+                  <td class="num">{{ o.openAssigned }}</td>
+                  <td class="num">
+                    @if (o.overSla > 0) { <span class="tag danger"><mat-icon aria-hidden="true">schedule</mat-icon>{{ o.overSla }}</span> } @else { 0 }
+                  </td>
+                  <td class="num">{{ o.closedLast30Days }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="4" class="muted">No officers yet.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (!error()) {
+        <app-skeleton variant="table" [rows]="3" label="Loading team workload" />
+      }
+    </div>
+  </section>
+</div>
