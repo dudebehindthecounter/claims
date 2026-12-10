@@ -1,14 +1,13 @@
 import { Routes } from '@angular/router';
 import { roleGuard } from './core/auth/role.guard';
-import { LoginComponent } from './features/login/login.component';
 import { RoleRedirectComponent } from './shell/role-redirect.component';
-import { ShellComponent } from './shell/shell.component';
 
+// Login and the shell are lazy so Material's sidenav, menu and overlay code stays out of the initial bundle.
 export const routes: Routes = [
-  { path: 'login', component: LoginComponent },
+  { path: 'login', title: 'Sign in', loadComponent: () => import('./features/login/login.component').then((m) => m.LoginComponent) },
   {
     path: '',
-    component: ShellComponent,
+    loadComponent: () => import('./shell/shell.component').then((m) => m.ShellComponent),
     children: [
       { path: '', pathMatch: 'full', component: RoleRedirectComponent },
       {

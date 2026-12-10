@@ -1,39 +1,532 @@
-// Include theming for Angular Material with `mat.theme()`.
-// This Sass mixin will define CSS variables that are used for styling Angular Material
-// components according to the Material 3 design spec.
-// Learn more about theming and how to use it for your application's
-// custom components at https://material.angular.dev/guide/theming
+// Global theme, design tokens and a small set of shared utility classes.
+// Components use the --app-* tokens below and never hard-code colours.
 @use '@angular/material' as mat;
+
+// ---------------------------------------------------------------------------
+// Design tokens (defined once; see the UI polish brief)
+// ---------------------------------------------------------------------------
+:root {
+  // Spacing scale 4/8/12/16/24/32
+  --app-space-1: 4px;
+  --app-space-2: 8px;
+  --app-space-3: 12px;
+  --app-space-4: 16px;
+  --app-space-5: 24px;
+  --app-space-6: 32px;
+
+  // Shape
+  --app-radius-sm: 6px;
+  --app-radius-control: 8px;
+  --app-radius-card: 12px;
+  --app-radius-pill: 999px;
+
+  // Brand and surfaces
+  --app-color-primary: #1d4ed8;
+  --app-color-primary-strong: #1e3a8a;
+  --app-color-primary-soft: #eff6ff;
+  --app-color-primary-border: #bfdbfe;
+  --app-color-bg: #f5f7fa;
+  --app-color-surface: #ffffff;
+  --app-color-surface-muted: #f9fafb;
+  --app-color-border: #e5e7eb;
+  --app-color-border-strong: #d1d5db;
+  --app-color-text: #111827;
+  --app-color-text-secondary: #6b7280; // AA on white surfaces
+  --app-color-text-subtle: #4b5563; // AA on the grey app background
+  --app-color-focus: #1d4ed8;
+
+  // Semantic colours: fg is the AA-contrast text, bg/border the tint
+  --app-color-success: #15803d;
+  --app-color-success-bg: #f0fdf4;
+  --app-color-success-border: #bbf7d0;
+  --app-color-warning: #b45309;
+  --app-color-warning-bg: #fffbeb;
+  --app-color-warning-border: #fde68a;
+  --app-color-danger: #b91c1c;
+  --app-color-danger-bg: #fef2f2;
+  --app-color-danger-border: #fecaca;
+  --app-color-info: #1d4ed8;
+  --app-color-info-bg: #eff6ff;
+  --app-color-info-border: #bfdbfe;
+  --app-color-violet: #6d28d9;
+  --app-color-violet-bg: #f5f3ff;
+  --app-color-violet-border: #ddd6fe;
+  --app-color-neutral: #374151;
+  --app-color-neutral-bg: #f3f4f6;
+  --app-color-neutral-border: #e5e7eb;
+
+  // Sidebar
+  --app-sidebar-width: 240px;
+  --app-sidebar-bg: #0f1e46;
+  --app-sidebar-text: #c7d2fe;
+  --app-sidebar-text-active: #ffffff;
+  --app-sidebar-active-bg: rgba(255, 255, 255, 0.12);
+
+  --app-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --app-shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08);
+  --app-font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --app-font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
+}
 
 html {
   height: 100%;
   @include mat.theme(
     (
       color: (
-        primary: mat.$azure-palette,
-        tertiary: mat.$blue-palette,
+        primary: mat.$blue-palette,
+        tertiary: mat.$violet-palette,
       ),
-      typography: Roboto,
+      typography: (
+        plain-family: 'Inter',
+        brand-family: 'Inter',
+      ),
       density: 0,
+    )
+  );
+  // Pin the system colours to the brief's palette.
+  @include mat.theme-overrides(
+    (
+      primary: #1d4ed8,
+      on-primary: #ffffff,
+      primary-container: #dbeafe,
+      on-primary-container: #1e3a8a,
+      surface: #ffffff,
+      on-surface: #111827,
+      on-surface-variant: #6b7280,
+      surface-container-lowest: #ffffff,
+      surface-container-low: #ffffff,
+      surface-container: #ffffff,
+      surface-container-high: #ffffff,
+      surface-container-highest: #f3f4f6,
+      outline: #d1d5db,
+      outline-variant: #e5e7eb,
+      error: #b91c1c,
+      corner-full: 8px,
+    )
+  );
+  @include mat.button-overrides(
+    (
+      filled-container-shape: 8px,
+      outlined-container-shape: 8px,
+      text-container-shape: 8px,
+      protected-container-shape: 8px,
+      filled-label-text-weight: 600,
+      outlined-label-text-weight: 600,
+      text-label-text-weight: 600,
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      outlined-container-shape: 8px,
+    )
+  );
+  @include mat.menu-overrides(
+    (
+      container-shape: 12px,
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-shape: 12px,
+    )
+  );
+  @include mat.snack-bar-overrides(
+    (
+      container-shape: 8px,
+    )
+  );
+  @include mat.strong-focus-indicators(
+    (
+      border-color: #1d4ed8,
+      border-width: 2px,
+      border-radius: 8px,
     )
   );
 }
 
 body {
-  // Default the application to a light color theme. This can be changed to
-  // `dark` to enable the dark color theme, or to `light dark` to defer to the
-  // user's system settings.
   color-scheme: light;
-
-  // Set a default background, font and text colors for the application using
-  // Angular Material's system-level CSS variables. Learn more about these
-  // variables at https://material.angular.dev/guide/system-variables
-  background-color: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
+  background-color: var(--app-color-bg);
+  color: var(--app-color-text);
   font: var(--mat-sys-body-medium);
-
-  // Reset the user agent margin.
+  font-family: var(--app-font);
+  -webkit-font-smoothing: antialiased;
   margin: 0;
   height: 100%;
 }
-/* You can add global styles to this file, and also import other style files */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  color: var(--app-color-text);
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--app-color-primary);
+}
+
+// Visible focus ring for native interactive elements (Material draws its own).
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible,
+.focus-ring:focus-within {
+  outline: 2px solid var(--app-color-focus);
+  outline-offset: 2px;
+  border-radius: var(--app-radius-sm);
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.mono {
+  font-family: var(--app-font-mono);
+  font-size: 0.92em;
+  letter-spacing: 0;
+}
+.muted {
+  color: var(--app-color-text-secondary);
+}
+.right {
+  text-align: right !important;
+}
+
+// ---------------------------------------------------------------------------
+// Layout primitives
+// ---------------------------------------------------------------------------
+.page {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-5);
+}
+
+.card {
+  background: var(--app-color-surface);
+  border: 1px solid var(--app-color-border);
+  border-radius: var(--app-radius-card);
+  box-shadow: var(--app-shadow-sm);
+}
+.card-body {
+  padding: var(--app-space-5);
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  padding: var(--app-space-4) var(--app-space-5);
+  border-bottom: 1px solid var(--app-color-border);
+
+  h2 {
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 var(--app-space-3);
+}
+
+// Two-column detail layout: main + sticky sidebar
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--app-space-5);
+  align-items: start;
+
+  > .main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--app-space-5);
+    min-width: 0;
+  }
+  > .aside {
+    position: sticky;
+    top: 88px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--app-space-4);
+  }
+}
+@media (max-width: 1079.98px) {
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+    > .aside {
+      position: static;
+      order: -1;
+    }
+  }
+}
+
+// Key facts (label/value pairs)
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--app-space-4) var(--app-space-5);
+  margin: 0;
+
+  > div {
+    min-width: 0;
+  }
+  dt {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--app-color-text-secondary);
+    margin-bottom: 2px;
+  }
+  dd {
+    margin: 0;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  .wide {
+    grid-column: 1 / -1;
+  }
+  .wide dd {
+    font-weight: 400;
+    white-space: pre-line;
+  }
+}
+
+// Amounts list in the sidebar
+.amounts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--app-space-3);
+  }
+  dt {
+    color: var(--app-color-text-secondary);
+  }
+  dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .lead dd {
+    font-size: 20px;
+  }
+}
+
+// Data tables
+.table-wrap {
+  overflow-x: auto;
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th {
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--app-color-text-secondary);
+    background: var(--app-color-surface-muted);
+    padding: var(--app-space-3) var(--app-space-4);
+    border-bottom: 1px solid var(--app-color-border);
+    white-space: nowrap;
+  }
+  td {
+    padding: var(--app-space-3) var(--app-space-4);
+    border-bottom: 1px solid var(--app-color-border);
+    vertical-align: middle;
+  }
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  tr.clickable {
+    cursor: pointer;
+  }
+  tr.clickable:hover td,
+  tr.clickable:focus-within td {
+    background: var(--app-color-primary-soft);
+  }
+  td.num,
+  th.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .ref {
+    font-family: var(--app-font-mono);
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--app-color-primary-strong);
+  }
+  .ref:hover {
+    text-decoration: underline;
+  }
+  .sub {
+    display: block;
+    font-size: 12px;
+    color: var(--app-color-text-secondary);
+  }
+}
+
+.type-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+
+  mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    color: var(--app-color-text-secondary);
+  }
+}
+
+// Inline alert / callout
+.alert {
+  display: flex;
+  gap: var(--app-space-3);
+  align-items: flex-start;
+  padding: var(--app-space-3) var(--app-space-4);
+  border-radius: var(--app-radius-control);
+  border: 1px solid var(--app-color-danger-border);
+  background: var(--app-color-danger-bg);
+  color: var(--app-color-danger);
+  margin: 0;
+
+  mat-icon {
+    flex: none;
+  }
+  &.info {
+    border-color: var(--app-color-info-border);
+    background: var(--app-color-info-bg);
+    color: var(--app-color-primary-strong);
+  }
+  &.warning {
+    border-color: var(--app-color-warning-border);
+    background: var(--app-color-warning-bg);
+    color: var(--app-color-warning);
+  }
+}
+
+// Small semantic tag (e.g. "Over SLA")
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: var(--app-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  border: 1px solid var(--app-color-neutral-border);
+  background: var(--app-color-neutral-bg);
+  color: var(--app-color-neutral);
+
+  &.danger {
+    border-color: var(--app-color-danger-border);
+    background: var(--app-color-danger-bg);
+    color: var(--app-color-danger);
+  }
+  &.success {
+    border-color: var(--app-color-success-border);
+    background: var(--app-color-success-bg);
+    color: var(--app-color-success);
+  }
+  mat-icon {
+    font-size: 14px;
+    width: 14px;
+    height: 14px;
+  }
+}
+
+// Form helpers
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 var(--app-space-4);
+}
+.full {
+  width: 100%;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+.row-actions {
+  display: flex;
+  gap: var(--app-space-2);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+// Pure CSS skeleton shimmer
+.skeleton {
+  display: block;
+  height: 14px;
+  border-radius: var(--app-radius-sm);
+  background: linear-gradient(90deg, #eef0f3 25%, #f6f7f9 37%, #eef0f3 63%);
+  background-size: 400% 100%;
+  animation: app-shimmer 1.4s ease infinite;
+}
+@keyframes app-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+// Snack bar variants
+.toast-success {
+  --mat-snack-bar-container-color: #14532d;
+  --mat-snack-bar-supporting-text-color: #ffffff;
+  --mat-snack-bar-button-color: #bbf7d0;
+}
+.toast-error {
+  --mat-snack-bar-container-color: #7f1d1d;
+  --mat-snack-bar-supporting-text-color: #ffffff;
+  --mat-snack-bar-button-color: #fecaca;
+}
+
+// Material tweaks
+.mat-mdc-form-field {
+  width: 100%;
+}
+.mat-mdc-menu-panel.app-menu {
+  min-width: 280px;
+  max-width: min(380px, calc(100vw - 24px));
+}

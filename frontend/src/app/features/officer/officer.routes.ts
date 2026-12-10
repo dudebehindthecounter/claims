@@ -4,7 +4,7 @@ import { OfficerClaimDetailComponent } from './officer-claim-detail.component';
 import { QueueComponent } from './queue.component';
 
 export const OFFICER_ROUTES: Routes = [
-  { path: '', component: QueueComponent },
-  { path: 'dashboard', component: DashboardComponent },
-  { path: 'claims/:id', component: OfficerClaimDetailComponent },
+  { path: '', title: 'Claims queue', component: QueueComponent },
+  { path: 'dashboard', title: 'Dashboard', component: DashboardComponent },
+  { path: 'claims/:id', title: 'Claim details', component: OfficerClaimDetailComponent },
 ];
