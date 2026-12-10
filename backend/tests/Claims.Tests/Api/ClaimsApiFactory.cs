@@ -1,3 +1,8 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Claims.Api.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -6,6 +11,8 @@ namespace Claims.Tests.Api;
 
 public sealed class ClaimsApiFactory : WebApplicationFactory<Program>
 {
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"claims-test-{Guid.NewGuid()}.db");
     private readonly string _documentsPath = Path.Combine(Path.GetTempPath(), $"claims-docs-{Guid.NewGuid()}");
 
@@ -30,5 +37,21 @@ public sealed class ClaimsApiFactory : WebApplicationFactory<Program>
     private static void TryDelete(Action delete)
     {
         try { delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+}
+
+public static class ClaimsApiFactoryExtensions
+{
+    /// <summary>Logs in as the given demo user and returns a fresh client carrying the bearer token.</summary>
+    public static async Task<HttpClient> ClientForAsync(this WebApplicationFactory<Program> factory, string email)
+    {
+        var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email));
+        response.EnsureSuccessStatusCode();
+        var login = await response.Content.ReadFromJsonAsync<LoginResponse>(ClaimsApiFactory.Json)
+                    ?? throw new InvalidOperationException("Empty login response.");
+        var authed = factory.CreateClient();
+        authed.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+        return authed;
     }
 }

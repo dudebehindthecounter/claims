@@ -1,3 +1,10 @@
+using System.Text;
+using System.Text.Json.Serialization;
+using Claims.Api.Auth;
+using Claims.Domain;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using Claims.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -8,6 +15,44 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 var connectionString = builder.Configuration.GetConnectionString("Claims")
                        ?? throw new InvalidOperationException("ConnectionStrings:Claims is not configured.");
 builder.Services.AddDbContext<ClaimsDbContext>(o => o.UseSqlite(connectionString));
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddProblemDetails();
+builder.Services.AddHttpContextAccessor();
+
+builder.Services.AddOptions<JwtSettings>().Bind(builder.Configuration.GetSection("Jwt"))
+    .Validate(s => Encoding.UTF8.GetByteCount(s.SigningKey) >= 32, "Jwt:SigningKey must be at least 32 bytes.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<TokenService>();
+builder.Services.AddScoped<CurrentUser>();
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+// Configured via DI so validation uses the same TimeProvider as token issuance.
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<IOptions<JwtSettings>, TimeProvider>((o, jwt, time) =>
+    {
+        var s = jwt.Value;
+        o.MapInboundClaims = false;
+        o.TimeProvider = time;
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = s.Issuer,
+            ValidAudience = s.Audience,
+            IssuerSigningKey = s.Key,
+            NameClaimType = "sub",
+            RoleClaimType = "role",
+            ClockSkew = TimeSpan.FromMinutes(1),
+            // Lifetime is checked against the DI TimeProvider so tests can move the clock.
+            LifetimeValidator = (nbf, exp, _, p) =>
+            {
+                var now = time.GetUtcNow().UtcDateTime;
+                return (nbf is null || nbf.Value <= now.Add(p.ClockSkew)) && (exp is null || exp.Value >= now.Subtract(p.ClockSkew));
+            },
+        };
+    });
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy("Claimant", p => p.RequireRole(nameof(UserRole.Claimant)))
+    .AddPolicy("Officer", p => p.RequireRole(nameof(UserRole.ClaimsOfficer)));
+
 
 var app = builder.Build();
 
@@ -21,7 +66,11 @@ await using (var scope = app.Services.CreateAsyncScope())
         scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow());
 }
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapAuthEndpoints();
 
 app.Run();
 
