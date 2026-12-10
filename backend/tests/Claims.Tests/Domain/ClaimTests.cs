@@ -147,6 +147,16 @@ public class ClaimTests
         Assert.Throws<NotFoundException>(() => c.ProvideInformation(Guid.NewGuid(), r.Id, "x", Now));
     }
 
+
+    [Fact]
+    public void ProvideInformation_after_reject_throws_and_status_stays_Rejected()
+    {
+        var c = UnderReview();
+        var r = c.RequestInformation(Officer, "Photos?", Now);
+        c.Reject(Officer, "Not covered", Now);
+        Assert.Throws<InvalidClaimTransitionException>(() => c.ProvideInformation(Claimant, r.Id, "x", Now));
+        Assert.Equal(ClaimStatus.Rejected, c.Status);
+    }
     [Fact]
     public void Reject_requires_reason()
     {
@@ -177,5 +187,10 @@ public class ClaimTests
         Step(() => c.AdjustReserve(Officer, 5, later));
         Step(() => c.RecordDocument(Claimant, Guid.NewGuid(), "a.pdf", later));
         Step(() => c.Settle(Officer, 100, null, later));
+
+        var r = UnderReview();
+        v = r.Version;
+        c = r;
+        Step(() => r.Reject(Officer, "No cover", later));
     }
 }

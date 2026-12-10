@@ -108,6 +108,7 @@ public class Claim
     {
         // Another claimant's claim is reported as not found so existence is not leaked.
         if (claimantId != ClaimantId) throw new NotFoundException("Claim not found.");
+        if (!IsOpen) throw new InvalidClaimTransitionException("A closed claim cannot receive information.");
         var request = _informationRequests.FirstOrDefault(r => r.Id == requestId && r.IsOpen)
                       ?? throw new NotFoundException("Open information request not found.");
         if (string.IsNullOrWhiteSpace(response)) throw new ClaimValidationException("Response is required.");

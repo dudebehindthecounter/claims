@@ -8,7 +8,8 @@ public static class Money
         var minor = amount * 100m;
         if (minor != decimal.Truncate(minor))
             throw new ClaimValidationException("Amount must have at most 2 decimal places.");
-        return (long)minor;
+        try { return checked((long)minor); }
+        catch (OverflowException) { throw new ClaimValidationException("Amount is too large."); }
     }
 
     public static decimal FromMinor(long minor) => minor / 100m;
