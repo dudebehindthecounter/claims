@@ -1,0 +1,23 @@
+# Local Azure Service Bus emulator for `dotnet run --project backend/src/Claims.Api --environment ServiceBus`.
+# Entities are defined only in servicebus-emulator/Config.json (the emulator has no management API).
+# The password is a throwaway demo default; override with MSSQL_SA_PASSWORD in your shell or a .env file.
+services:
+  servicebus-emulator:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    ports:
+      - "5672:5672"
+    volumes:
+      - ./servicebus-emulator/Config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+    environment:
+      ACCEPT_EULA: "Y"
+      SQL_SERVER: sqledge
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Claims-Demo-Passw0rd!}
+    depends_on:
+      - sqledge
+
+  sqledge:
+    # Backing store the emulator requires. NOTE: the Azure SQL Edge image is amd64 only (no native arm64 on Apple silicon).
+    image: mcr.microsoft.com/azure-sql-edge:latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Claims-Demo-Passw0rd!}

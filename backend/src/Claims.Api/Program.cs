@@ -44,9 +44,20 @@ switch (builder.Configuration["Messaging:Transport"])
         builder.Services.AddSingleton<IMessageTransport>(sp => sp.GetRequiredService<InMemoryTransport>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<InMemoryTransport>());
         break;
+    case "ServiceBus":
+        builder.Services.AddOptions<ServiceBusOptions>().Bind(builder.Configuration.GetSection("Messaging:ServiceBus"))
+            .Validate(s => !string.IsNullOrWhiteSpace(s.ConnectionString),
+                "Messaging:ServiceBus:ConnectionString is required when Messaging:Transport is ServiceBus (set the env var Messaging__ServiceBus__ConnectionString).")
+            .Validate(s => s.Subscriptions.Count > 0, "Messaging:ServiceBus:Subscriptions must list at least one subscription.")
+            .ValidateOnStart();
+        builder.Services.AddSingleton(sp => new Azure.Messaging.ServiceBus.ServiceBusClient(sp.GetRequiredService<IOptions<ServiceBusOptions>>().Value.ConnectionString));
+        builder.Services.AddSingleton<ServiceBusTransport>();
+        builder.Services.AddSingleton<IMessageTransport>(sp => sp.GetRequiredService<ServiceBusTransport>());
+        builder.Services.AddHostedService<ServiceBusConsumerService>();
+        break;
     default:
         throw new InvalidOperationException(
-            $"Messaging:Transport '{builder.Configuration["Messaging:Transport"]}' is not supported (use InMemory).");
+            $"Messaging:Transport '{builder.Configuration["Messaging:Transport"]}' is not supported (use InMemory or ServiceBus).");
 }
 builder.Services.AddSingleton<OutboxDispatcherService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<OutboxDispatcherService>());

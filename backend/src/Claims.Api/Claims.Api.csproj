@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <!-- Direct pin overrides the vulnerable transitive 10.0.2 (NU1903) pulled in by JwtBearer. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />

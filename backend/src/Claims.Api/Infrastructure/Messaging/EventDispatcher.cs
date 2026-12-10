@@ -21,9 +21,9 @@ public sealed class EventDispatcher(
     public const int MaxAttempts = 3;
     private const int SqlitePrimaryKeyViolation = 1555; // SQLITE_CONSTRAINT_PRIMARYKEY
 
-    public async Task DispatchAsync(EventEnvelope envelope, CancellationToken ct)
+    public async Task DispatchAsync(EventEnvelope envelope, CancellationToken ct, string? onlyHandler = null)
     {
-        foreach (var handler in handlers.Where(h => h.CanHandle(envelope.EventType)))
+        foreach (var handler in handlers.Where(h => (onlyHandler is null || h.Name == onlyHandler) && h.CanHandle(envelope.EventType)))
         {
             for (var attempt = 1; ; attempt++)
             {
