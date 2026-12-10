@@ -1,5 +1,6 @@
 using System.Text;
 using Claims.Api.Claims;
+using Claims.Api.Documents;
 using System.Text.Json.Serialization;
 using Claims.Api.Auth;
 using Claims.Domain;
@@ -26,6 +27,7 @@ builder.Services.AddOptions<JwtSettings>().Bind(builder.Configuration.GetSection
     .ValidateOnStart();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddScoped<CurrentUser>();
+builder.Services.AddSingleton<Claims.Api.Infrastructure.Documents.DocumentStorage>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 // Configured via DI so validation uses the same TimeProvider as token issuance.
@@ -78,6 +80,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapAuthEndpoints();
 app.MapClaimantEndpoints();
 app.MapOfficerEndpoints();
+app.MapDocumentEndpoints();
 
 app.Run();
 
