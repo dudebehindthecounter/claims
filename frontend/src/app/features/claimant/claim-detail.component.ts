@@ -6,7 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { Subscription, switchMap, take, takeWhile, timer } from 'rxjs';
+import { Subscription, exhaustMap, retry, take, takeWhile, timer } from 'rxjs';
 import { ClaimDetail, DocumentDto, InformationRequest } from '../../core/api/api-types';
 import { ClaimsApiService } from '../../core/api/claims-api.service';
 import { problemMessage } from '../../shared/problem';
@@ -130,12 +130,15 @@ export class ClaimDetailComponent {
   private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
 
   protected readonly claim = signal<ClaimDetail | null>(null);
-  protected readonly error = signal<string | null>(null);
+  protected readonly actionError = signal<string | null>(null);
+  private readonly pollError = signal<string | null>(null);
+  protected readonly error = computed(() => this.actionError() ?? this.pollError());
   protected readonly busy = signal(false);
   private readonly pollExhausted = signal(false);
+  private readonly pollFailed = signal(false);
 
   protected readonly assessing = computed(
-    () => this.claim()?.summary.priority === 'Unassessed' && !this.pollExhausted(),
+    () => this.claim()?.summary.priority === 'Unassessed' && !this.pollExhausted() && !this.pollFailed(),
   );
   protected readonly openRequests = computed<InformationRequest[]>(
     () => this.claim()?.informationRequests.filter((r) => r.response === null) ?? [],
@@ -151,35 +154,40 @@ export class ClaimDetailComponent {
   private startPolling(): void {
     this.pollSub?.unsubscribe();
     this.pollExhausted.set(false);
+    this.pollFailed.set(false);
     this.pollSub = timer(0, POLL_INTERVAL_MS)
       .pipe(
         take(MAX_POLLS),
-        switchMap(() => this.api.get(this.id)),
+        // exhaustMap: a new tick must not cancel an in-flight request while it is being retried
+        exhaustMap(() => this.api.get(this.id).pipe(retry({ count: 3, delay: POLL_INTERVAL_MS }))),
         takeWhile((c) => c.summary.priority === 'Unassessed', true),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: (c) => {
           this.claim.set(c);
-          this.error.set(null);
+          this.pollError.set(null);
         },
         complete: () => {
           if (this.claim()?.summary.priority === 'Unassessed') this.pollExhausted.set(true);
         },
-        error: (e) => this.error.set(problemMessage(e)),
+        error: (e) => {
+          this.pollFailed.set(true);
+          this.pollError.set(problemMessage(e, "Couldn't refresh the claim. Reload the page to check its status."));
+        },
       });
   }
 
   private refetch(): void {
     this.api.get(this.id).subscribe({
       next: (c) => this.claim.set(c),
-      error: (e) => this.error.set(problemMessage(e)),
+      error: (e) => this.actionError.set(problemMessage(e)),
     });
   }
 
   private fail(e: unknown): void {
     this.busy.set(false);
-    this.error.set(problemMessage(e));
+    this.actionError.set(problemMessage(e));
     // a conflict means our view is stale: show the current state
     if ((e as { status?: number }).status === 409) this.refetch();
   }
@@ -187,7 +195,7 @@ export class ClaimDetailComponent {
   protected respond(r: InformationRequest, text: string): void {
     if (!text.trim()) return;
     this.busy.set(true);
-    this.error.set(null);
+    this.actionError.set(null);
     this.api.respond(this.id, r.id, text.trim()).subscribe({
       next: (c) => {
         this.claim.set(c);
@@ -203,12 +211,12 @@ export class ClaimDetailComponent {
     if (!file) return;
     const problem = this.checkFile(file);
     if (problem) {
-      this.error.set(problem);
+      this.actionError.set(problem);
       input.value = '';
       return;
     }
     this.busy.set(true);
-    this.error.set(null);
+    this.actionError.set(null);
     this.api.upload(this.id, file).subscribe({
       next: () => {
         input.value = '';
@@ -241,7 +249,7 @@ export class ClaimDetailComponent {
         a.click();
         URL.revokeObjectURL(url);
       },
-      error: (e) => this.error.set(problemMessage(e, 'Could not download the document.')),
+      error: (e) => this.actionError.set(problemMessage(e, 'Could not download the document.')),
     });
   }
 }
