@@ -63,13 +63,15 @@ public sealed class ServiceBusConsumerService(
         {
             var envelope = EnvelopeSerializer.Deserialize(message.Body);
             await dispatcher.DispatchAsync(envelope, args.CancellationToken, onlyHandler: handlerName);
-            await args.CompleteMessageAsync(message, args.CancellationToken);
         }
         catch (Exception e) when (!args.CancellationToken.IsCancellationRequested)
         {
             logger.LogError(e, "Handling {Subject} {MessageId} for {Handler} failed (delivery {Count}); abandoning",
                 message.Subject, message.MessageId, handlerName, message.DeliveryCount);
             await args.AbandonMessageAsync(message, cancellationToken: CancellationToken.None);
+            return;
         }
+        // Settlement is outside the dispatch try: a failed complete is not a handler failure and must not trigger an abandon.
+        await args.CompleteMessageAsync(message, args.CancellationToken);
     }
 }

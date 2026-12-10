@@ -23,6 +23,8 @@ public sealed class EventDispatcher(
 
     public async Task DispatchAsync(EventEnvelope envelope, CancellationToken ct, string? onlyHandler = null)
     {
+        if (onlyHandler is not null && !handlers.Any(h => h.Name == onlyHandler))
+            throw new InvalidOperationException($"No handler named '{onlyHandler}' is registered.");
         foreach (var handler in handlers.Where(h => (onlyHandler is null || h.Name == onlyHandler) && h.CanHandle(envelope.EventType)))
         {
             for (var attempt = 1; ; attempt++)

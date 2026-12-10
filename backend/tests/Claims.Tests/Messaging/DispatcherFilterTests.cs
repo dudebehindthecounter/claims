@@ -53,4 +53,12 @@ public class DispatcherFilterTests : IClassFixture<ClaimsApiFactory>
         await dispatcher.DispatchAsync(fresh, CancellationToken.None, onlyHandler: "notifications");
         Assert.Equal(2, await CountAsync());
     }
+
+    [Fact]
+    public async Task Dispatch_with_unknown_onlyHandler_throws()
+    {
+        var dispatcher = _factory.Services.GetRequiredService<EventDispatcher>();
+        var e = new EventEnvelope(Guid.NewGuid(), "ClaimSubmitted", Guid.NewGuid(), DateTimeOffset.UtcNow, "{}");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => dispatcher.DispatchAsync(e, CancellationToken.None, onlyHandler: "nope"));
+    }
 }
