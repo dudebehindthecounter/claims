@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { defer, of, throwError } from 'rxjs';
+import { NEVER, defer, of, throwError } from 'rxjs';
 import { ClaimDetailComponent, MAX_POLLS } from './claim-detail.component';
 import { ClaimsApiService } from '../../core/api/claims-api.service';
 import { ClaimDetail, ClaimPriority } from '../../core/api/api-types';
@@ -20,13 +20,14 @@ describe('ClaimDetailComponent polling', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  function setup(priorities: (ClaimPriority | 'error')[]) {
+  function setup(priorities: (ClaimPriority | 'error' | 'hang')[]) {
     let n = 0;
     // defer: like HttpClient, every subscription (including retries) makes a new request
     const get = vi.fn();
     const api = () => defer(() => {
       get();
       const p = priorities[Math.min(n++, priorities.length - 1)];
+      if (p === 'hang') return NEVER;
       return p === 'error' ? throwError(() => new Error('boom')) : of(claim(p));
     });
     TestBed.configureTestingModule({
@@ -80,6 +81,27 @@ describe('ClaimDetailComponent polling', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).not.toContain('Assessing your claim');
     expect(text).toContain('Reload the page');
+    fixture.destroy();
+  });
+
+  it('times out a stalled poll request and retries it', () => {
+    const { fixture, get } = setup(['hang', 'High']);
+    fixture.detectChanges();
+    vi.advanceTimersByTime(0);
+    vi.advanceTimersByTime(10_000 + 3001);
+    fixture.detectChanges();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Priority: High');
+    fixture.destroy();
+  });
+
+  it('ends the assessing state when every poll request hangs', () => {
+    const { fixture } = setup(['hang']);
+    fixture.detectChanges();
+    vi.advanceTimersByTime(60_000);
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).not.toContain('Assessing your claim');
     fixture.destroy();
   });
 });

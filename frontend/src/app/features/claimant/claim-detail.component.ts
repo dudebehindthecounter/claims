@@ -6,7 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { Subscription, exhaustMap, retry, take, takeWhile, timer } from 'rxjs';
+import { Subscription, exhaustMap, retry, take, takeWhile, throwError, timeout, timer } from 'rxjs';
 import { ClaimDetail, DocumentDto, InformationRequest } from '../../core/api/api-types';
 import { ClaimsApiService } from '../../core/api/claims-api.service';
 import { problemMessage } from '../../shared/problem';
@@ -15,6 +15,7 @@ import { TimelineComponent } from '../../shared/timeline.component';
 
 export const POLL_INTERVAL_MS = 3000;
 export const MAX_POLLS = 20;
+export const POLL_TIMEOUT_MS = 10_000;
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
 
@@ -159,7 +160,16 @@ export class ClaimDetailComponent {
       .pipe(
         take(MAX_POLLS),
         // exhaustMap: a new tick must not cancel an in-flight request while it is being retried
-        exhaustMap(() => this.api.get(this.id).pipe(retry({ count: 3, delay: POLL_INTERVAL_MS }))),
+        exhaustMap(() =>
+          this.api.get(this.id).pipe(
+            timeout(POLL_TIMEOUT_MS),
+            // retry only transient failures (network, 5xx, timeout), never 4xx
+            retry({
+              count: 3,
+              delay: (e) => (isTransient(e) ? timer(POLL_INTERVAL_MS) : throwError(() => e)),
+            }),
+          ),
+        ),
         takeWhile((c) => c.summary.priority === 'Unassessed', true),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -252,4 +262,9 @@ export class ClaimDetailComponent {
       error: (e) => this.actionError.set(problemMessage(e, 'Could not download the document.')),
     });
   }
+}
+
+function isTransient(e: unknown): boolean {
+  const status = (e as { status?: number }).status;
+  return status === undefined || status === 0 || status >= 500;
 }
