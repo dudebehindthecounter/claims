@@ -82,7 +82,7 @@ Message mapping: `MessageId` = event id (duplicate detection), `SessionId` = cla
 **Verified**
 
 - Backend suite: `dotnet test backend/Claims.slnx` gave 99 passed, 0 failed, three runs in a row from a fresh clone of the final commit (after the final review fix wave; 89 before it).
-- Frontend suite: `npx ng test --watch=false` gave 32 passed in 11 files, and `npx ng build` succeeded (final fix wave, run in the working tree; the earlier 27-test run was from a fresh clone after `npm ci`). The run steps above were followed from that earlier clone: the API started, seeded and answered `/health`, login and `/scalar/v1`, and `ng serve` served the app (on alternative ports because 5080 and 4200 were in use on the dev machine).
+- Frontend suite: `npx ng test --watch=false` gave 32 passed in 11 files, and `npx ng build` succeeded (from a fresh clone of the final commit after `npm ci`; building the API and running `npm run gen:api` there left the clone with no changes). The run steps above were followed from an earlier clean clone (before the final fix wave): the API started, seeded and answered `/health`, login and `/scalar/v1`, and `ng serve` served the app (on alternative ports because 5080 and 4200 were in use on the dev machine).
 - API flows exercised over HTTP against the running API: login, submit, async triage, pickup, request information, respond, settle, reserve and liability movement, document upload rejection.
 - Browser smoke check of the running app: login, claimant list, detail and new-claim form, officer queue ordering, pickup, officer detail actions and the dashboard. This found and fixed three issues (money shown as USD instead of GBP, the notification badge overlapping the user name, raw status names on the dashboard).
 
