@@ -5,6 +5,8 @@ using System.Text.Json;
 using Claims.Api.Auth;
 using Claims.Domain;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -66,6 +68,40 @@ public class AuthTests : IClassFixture<ClaimsApiFactory>
         var response = await client.GetAsync("/api/me");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Expired_token_returns_401()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        using var factory = WithClock(clock);
+        var client = await factory.ClientForAsync("alice@claimant.demo");
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/me")).StatusCode);
+
+        clock.Advance(TimeSpan.FromMinutes(480 + 2));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Not_yet_valid_token_returns_401()
+    {
+        var clock = new SettableTimeProvider(new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        using var factory = WithClock(clock);
+        var client = await factory.ClientForAsync("alice@claimant.demo");
+
+        clock.Now = clock.Now.AddMinutes(-5);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
+    }
+
+    private WebApplicationFactory<Program> WithClock(TimeProvider clock) =>
+        _factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.Replace(ServiceDescriptor.Singleton(clock))));
+
+    private sealed class SettableTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider

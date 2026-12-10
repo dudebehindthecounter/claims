@@ -40,12 +40,14 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             IssuerSigningKey = s.Key,
             NameClaimType = "sub",
             RoleClaimType = "role",
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
             ClockSkew = TimeSpan.FromMinutes(1),
-            // Lifetime is checked against the DI TimeProvider so tests can move the clock.
+            // Fail closed: both nbf and exp are required. Lifetime is checked against the DI TimeProvider so tests can move the clock.
             LifetimeValidator = (nbf, exp, _, p) =>
             {
                 var now = time.GetUtcNow().UtcDateTime;
-                return (nbf is null || nbf.Value <= now.Add(p.ClockSkew)) && (exp is null || exp.Value >= now.Subtract(p.ClockSkew));
+                return nbf is not null && exp is not null
+                       && nbf.Value <= now.Add(p.ClockSkew) && exp.Value >= now.Subtract(p.ClockSkew);
             },
         };
     });
