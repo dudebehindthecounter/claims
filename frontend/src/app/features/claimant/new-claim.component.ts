@@ -9,11 +9,10 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { ClaimsApiService } from '../../core/api/claims-api.service';
 import { ClaimType, Market, PropertyDamageType, SubmitClaimRequest } from '../../core/api/api-types';
+import { DAMAGE_TYPES, MARKETS } from '../../shared/constants';
 import { moneyValidator } from '../../shared/money';
 import { problemMessage } from '../../shared/problem';
 
-export const MARKETS: Market[] = ['UK', 'IE', 'FR', 'DE', 'ES', 'NL'];
-export const DAMAGE_TYPES: PropertyDamageType[] = ['Fire', 'Flood', 'Theft', 'Storm', 'Other'];
 
 function todayIso(): string {
   const d = new Date();
@@ -139,7 +138,7 @@ export class NewClaimComponent {
     policyNumber: ['', [Validators.required, Validators.maxLength(64)]],
     incidentDate: ['', [Validators.required, notFutureValidator]],
     description: ['', [Validators.required, Validators.maxLength(4000)]],
-    claimedAmount: this.fb.control<number>(null as unknown as number, [Validators.required, moneyValidator]),
+    claimedAmount: this.fb.control<number>(null as unknown as number, [Validators.required, moneyValidator()]),
     motor: this.fb.group({
       vehicleRegistration: ['', Validators.required],
       thirdPartyInvolved: false,

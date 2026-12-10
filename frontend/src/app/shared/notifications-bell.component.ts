@@ -1,7 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
@@ -11,7 +10,7 @@ import { NotificationsService } from '../core/api/notifications.service';
 
 @Component({
   selector: 'app-notifications-bell',
-  imports: [DatePipe, MatBadgeModule, MatButtonModule, MatIconModule, MatMenuModule],
+  imports: [DatePipe, MatButtonModule, MatIconModule, MatMenuModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="'Notifications: ' + svc.unread().length + ' unread'">

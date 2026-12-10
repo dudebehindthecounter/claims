@@ -69,6 +69,8 @@ import { TimelineComponent } from '../../shared/timeline.component';
           <form (ngSubmit)="submitReserve()" class="action">
             <mat-form-field><mat-label>Reserve (GBP)</mat-label>
               <input matInput type="number" step="0.01" [formControl]="reserveForm.controls.amount" />
+              @if (reserveForm.controls.amount.hasError('required')) { <mat-error>Amount is required</mat-error> }
+              @if (reserveForm.controls.amount.hasError('positive')) { <mat-error>Cannot be negative</mat-error> }
               @if (reserveForm.controls.amount.hasError('decimals')) { <mat-error>At most 2 decimal places</mat-error> }
             </mat-form-field>
             <button mat-stroked-button type="submit" data-testid="reserve" [disabled]="busy() || reserveForm.invalid">Adjust reserve</button>
@@ -78,6 +80,8 @@ import { TimelineComponent } from '../../shared/timeline.component';
           <form (ngSubmit)="submitSettle()" class="action">
             <mat-form-field><mat-label>Settlement (GBP)</mat-label>
               <input matInput type="number" step="0.01" [formControl]="settleForm.controls.amount" />
+              @if (settleForm.controls.amount.hasError('required')) { <mat-error>Amount is required</mat-error> }
+              @if (settleForm.controls.amount.hasError('positive')) { <mat-error>Must be greater than 0</mat-error> }
               @if (settleForm.controls.amount.hasError('decimals')) { <mat-error>At most 2 decimal places</mat-error> }
               @if (settleForm.controls.amount.hasError('max')) { <mat-error>Cannot exceed the claimed amount</mat-error> }
             </mat-form-field>
@@ -168,9 +172,9 @@ export class OfficerClaimDetailComponent {
   );
 
   protected readonly infoForm = this.fb.group({ question: ['', [Validators.required, this.notBlank]] });
-  protected readonly reserveForm = this.fb.group({ amount: this.fb.control<number>(null as unknown as number, [Validators.required, moneyValidator]) });
+  protected readonly reserveForm = this.fb.group({ amount: this.fb.control<number>(null as unknown as number, [Validators.required, moneyValidator({ allowZero: true })]) });
   protected readonly settleForm = this.fb.group({
-    amount: this.fb.control<number>(null as unknown as number, [Validators.required, moneyValidator]),
+    amount: this.fb.control<number>(null as unknown as number, [Validators.required, moneyValidator()]),
     notes: [''],
   });
   protected readonly rejectForm = this.fb.group({ reason: ['', [Validators.required, this.notBlank]] });
@@ -196,7 +200,7 @@ export class OfficerClaimDetailComponent {
   /** Settlement may not exceed the claimed amount (server re-checks). */
   private applyLimits(c: ClaimDetail): void {
     const ctrl = this.settleForm.controls.amount;
-    ctrl.setValidators([Validators.required, moneyValidator, Validators.max(c.summary.claimedAmount)]);
+    ctrl.setValidators([Validators.required, moneyValidator(), Validators.max(c.summary.claimedAmount)]);
     ctrl.updateValueAndValidity();
   }
 

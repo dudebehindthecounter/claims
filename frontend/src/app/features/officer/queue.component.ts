@@ -9,7 +9,7 @@ import { ClaimSummary } from '../../core/api/api-types';
 import { OfficerApiService, QueueFilter } from '../../core/api/officer-api.service';
 import { problemMessage } from '../../shared/problem';
 import { StatusChipComponent } from '../../shared/status-chip.component';
-import { MARKETS } from '../claimant/new-claim.component';
+import { MARKETS } from '../../shared/constants';
 
 type Tab = 'unassigned' | 'me';
 
