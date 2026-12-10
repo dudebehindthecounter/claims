@@ -4,7 +4,7 @@
 
 - **Modular monolith** with a transactional outbox, SQLite storage and a pluggable `IMessageTransport` (InMemory by default, Azure Service Bus optional).
 - **Where a rule lives (the boundary test).** If a product owner could change a refusal, a default, a choice or an order of steps, it is a business decision. It belongs in `Claims.Domain` as a method on `Claim` or in `TriagePolicy`, and it throws `ClaimValidationException` or `InvalidClaimTransitionException`. Persistence only protects stored data: concurrency tokens, required columns, keys, and `DbUpdateException`/`DbUpdateConcurrencyException`. Persistence must never hold a business refusal. Endpoints only orchestrate: they load, authorize ownership, call one domain method, save and map the result. There is deliberately no command/handler (CQRS) layer, because the time box rules it out and nothing is shared between operations that would need one.
-- **Clean Architecture, lite.** Dependencies point inward: `Infrastructure/` -> feature slices -> `Claims.Domain`, and the domain depends on nothing. This is enforced by `DependencyRuleTests`. Feature slices use `ClaimsDbContext` directly as the unit of work and for read queries (no repositories). Code that talks to the outside world (EF configuration, Service Bus, file storage) lives under `Claims.Api/Infrastructure/`. No Application or Infrastructure projects until a second host process needs the same use cases (for example, moving the Service Bus consumers into a separate worker).
+- **Clean Architecture, lite.** Dependency rule enforced by a test, an `Infrastructure/` folder, no repositories and no extra projects. See ADR 10 below.
 - **Commands retry once on concurrency conflict (R9).** Async triage and officer/claimant commands both bump `Claim.Version`. A command whose save hits `DbUpdateConcurrencyException` discards its tracked changes, reloads the claim and re-runs the domain method once (`ClaimCommand.ExecuteAsync`). The domain re-validates on fresh state, so a genuine conflict (for example two pickups) still returns 409. Event handlers retry the same way, up to 3 attempts, in a fresh scope.
 
 ## Assumptions
@@ -28,3 +28,120 @@
 
     The trade-off: no long-retention replay, and the code is tied to the broker. This is contained behind `IMessageTransport`, so a Kafka transport is a single new class.
 
+
+## Decision records
+
+Each record: context, decision, consequences. The assumptions above are the product-level decisions; these are the technical ones.
+
+### ADR 1. SQLite rather than Postgres or SQL Server
+
+- **Context:** Needs to run with `dotnet run` on any machine within a 2-3 hour box, with no database server to install.
+- **Decision:** EF Core with SQLite, file at `App_Data/claims.db`.
+- **Consequences:** Zero setup and fast tests (each test factory gets its own temp file). SQLite cannot `SUM` decimals and has weak date support, which drove ADR 2 and the `DateTimeOffsetToBinaryConverter`. One writer at a time. Concurrent writes are handled with optimistic concurrency (ADR 9), not locks.
+- **Revisit when:** more than one API instance, or real load. Move to Postgres (the EF model ports directly) and replace `EnsureCreated` with migrations (ADR 3).
+
+### ADR 2. Money as `long` minor units
+
+- **Context:** Liability reporting sums money in SQL. EF Core SQLite cannot `SUM` `decimal`. Floating point is wrong for money.
+- **Decision:** Store pence as `long` in `*Minor` columns. The API exposes `decimal` with at most 2 decimal places and rejects more with 400. Conversion happens only at the edge (`Money.ToMinor`, `Money.FromMinor`). Single reporting currency GBP (Assumption 1).
+- **Consequences:** Exact penny totals aggregated in the database. Cost: a conversion layer and the need to keep minor units out of the UI (the API contract is decimal). The generated OpenAPI schema first typed decimals as `number | string`; a schema transformer now emits plain numbers so the frontend gets `number`.
+- **Revisit when:** multi-currency is needed (store currency per amount and an FX source).
+
+### ADR 3. `EnsureCreated` rather than migrations
+
+- **Context:** Demo database, created fresh, no deployed data to preserve.
+- **Decision:** `EnsureCreated()` at startup plus idempotent seeding (Assumption 12).
+- **Consequences:** Nothing to run. Any model change needs the `App_Data` folder deleted. Not acceptable for production.
+- **Revisit when:** the first deployed environment. Add EF migrations with Postgres.
+
+### ADR 4. Demo JWT authentication
+
+- **Context:** The challenge needs role-based experiences, not an identity product.
+- **Decision:** Login by email only, for four seeded users; the API signs an HS256 JWT with `sub`, `email`, `name` and `role`. The key is in `appsettings.json` and is demo-only. Token lifetime is validated against the DI `TimeProvider` (so tests can move the clock) and fails closed if `exp` or `nbf` is missing. Only HS256 is accepted.
+- **Consequences:** Trivially demoable and testable. Anyone can log in as anyone. Not secure.
+- **Revisit when:** real use. Entra ID or another OIDC provider, roles from groups or claims, signing keys from a vault.
+
+### ADR 5. Polling rather than SSE or SignalR for live updates
+
+- **Context:** Async triage and notifications must show up in the UI without a manual refresh.
+- **Decision:** The SPA polls: claim detail every 3 s while triage is pending (stops once assessed, gives up after 20 polls with a "taking longer than expected" message, survives transient errors and has a per-request timeout), notifications every 15 s while logged in.
+- **Consequences:** No long-lived connections, no extra server infrastructure, trivial to test with fake timers, works through any proxy. Cost: latency up to the interval and constant small traffic.
+- **Revisit when:** many concurrent users or a need for instant updates. Server-sent events or SignalR fed from the same event handlers.
+
+### ADR 6. In-memory transport as the default, Service Bus as an option
+
+- **Context:** No Docker or Azure on the development machine, and every automated test must run anywhere.
+- **Decision:** `IMessageTransport` with two implementations selected by `Messaging:Transport`: `InMemory` (default, an in-process channel) and `ServiceBus`. The outbox, dispatcher and handlers are identical for both.
+- **Consequences:** The whole pipeline is tested without a broker. The in-memory transport has weaker guarantees (see ADR 11) and the Service Bus path is not verified end to end (README).
+- **Revisit when:** Testcontainers or a CI Service Bus emulator is available, to test the real transport.
+
+### ADR 7. Azure Service Bus rather than Kafka
+
+Extends Assumption 13 (the deliberate deviation from the brief).
+
+- **Context:** The brief names Kafka. The workload is commands and integration events that need per-message retry, dead-lettering, per-claim ordering and independent consumers.
+- **Decision:** Azure Service Bus, topic `claim-events`, subscriptions `triage` and `notifications`.
+  - **Ordering:** sessions (`SessionId` = claim id) rather than partitions keyed by claim id. Ordering per claim without sizing partitions or worrying about rebalancing.
+  - **Fan-out:** one subscription per consumer rather than a consumer group. Each subscription has its own copy, retry counter and dead-letter queue, and SQL filters on `Subject` select events.
+  - **Reliability built in:** lock, abandon and redelivery, dead-letter after 10 deliveries, and duplicate detection on `MessageId` (= outbox event id), which absorbs the re-send after an outbox retry. Kafka would need retry topics, a dead-letter topic and application-level dedup.
+  - **What Kafka does better:** long retention and replay (rebuilding a read model or a new consumer from history), very high throughput, a larger ecosystem. None is needed here.
+- **Consequences:** Less plumbing. Cost: no replay, and coupling to Azure. The coupling is contained behind `IMessageTransport` plus the mapper and the consumer service.
+- **How to switch back to Kafka:** implement `IMessageTransport` for a Kafka producer (key = claim id, so partition order per claim), run one consumer group per current subscription that calls `EventDispatcher.DispatchAsync(envelope, ct, onlyHandler: ...)`, handle retries and a dead-letter topic yourself, and add a `Messaging:Transport` case in `Program.cs`. The outbox, dispatcher, handlers and idempotency markers do not change.
+- **Status:** compiled and unit-tested but never run against a broker (README "not verified").
+
+### ADR 8. Idempotent consumers
+
+- **Context:** Outbox plus broker delivery is at-least-once: a crash after publishing but before marking the row, or a broker redelivery, duplicates a message.
+- **Decision:** `EventDispatcher` records `(EventId, handler name)` in `ProcessedMessage` in the same `SaveChanges` as the handler's side effect. A duplicate is skipped. A primary-key race between two deliveries is treated as already processed. `Claim.ApplyTriage` is also idempotent in the domain (it only acts while `Unassessed`).
+- **Consequences:** Effectively-once side effects without distributed transactions. Cost: one extra row per handled event per handler.
+
+### ADR 9. Optimistic concurrency and a single retry
+
+- **Context:** Async triage and user commands both modify a claim, so a user's second action right after submit can collide with triage.
+- **Decision:** `Claim.Version` is a concurrency token. Command endpoints (claimant, officer, upload) retry once on `DbUpdateConcurrencyException` by clearing the tracker, reloading and re-running the domain method; event handlers retry up to 3 times in a fresh scope.
+- **Consequences:** No spurious 409 for "submit then act". The domain re-validates on fresh state, so real conflicts (two officers picking up the same claim) still return 409. Cost: the retry could mask a lost update only where the domain would accept the action on the new state.
+
+### ADR 10. Clean Architecture, lite
+
+- **Context:** A modular monolith built in a 2-3 hour time box, with a rich domain and a need to keep it testable and free of infrastructure.
+- **Options:**
+  1. The two current projects (`Claims.Domain`, `Claims.Api`) with no enforcement.
+  2. Lite: the same two projects, a test-enforced dependency rule and an `Infrastructure/` folder inside the API project.
+  3. Full four-project Clean Architecture (Domain, Application, Infrastructure, Api) with repositories and unit-of-work ports.
+- **Decision:** Option 2.
+- **Consequences:** The domain stays isolated and testable without spending time on layer plumbing: `DependencyRuleTests` fails the build if the domain references infrastructure. Cost: feature slices depend on EF Core directly (`ClaimsDbContext` is the unit of work and the query source) and the API project holds both application and infrastructure code, separated by folders and the rule. Option 3 would have added roughly 15-25 files, brought back the handler layer rejected in ADR 12, and repositories over `DbContext` only forward calls while reporting queries would bypass them.
+- **Revisit when:** a second host process (for example a Service Bus worker) needs the same use cases. Then extract a `Claims.Application` project shared by the API and the worker, and move `Infrastructure/` into a `Claims.Infrastructure` project.
+
+### ADR 11. Known limitations of the event pipeline
+
+- **Single outbox poller.** `OutboxDispatcherService` assumes one running instance. Two instances would both read the same unpublished rows and double-publish. Duplicate detection (Service Bus) and the idempotent consumers make that harmless for correctness, but ordering across instances is not guaranteed. Fix: lease or claim rows (`UPDATE ... WHERE PublishedAt IS NULL` with a lock token), or run exactly one relay.
+- **In-memory transport drops failed handlers.** It has no retry or dead-letter: a handler failure other than a concurrency conflict is logged, and the message is dropped even though the outbox row is already marked published. This is why the dispatcher retries concurrency conflicts itself. With Service Bus the broker redelivers and dead-letters instead.
+- **Stalled publishes block later events.** On a publish failure the batch stops so a claim's events stay ordered, so one poisoned row would hold up everything behind it. Attempts are counted but there is no parking of a permanently failing row.
+- **Broker down at startup stops the host** (the session processors fail to start). Documented rather than handled.
+- **Reserve overwritten by triage.** `ApplyTriage` sets the reserve only while it is 0, so an officer who deliberately sets the reserve to exactly 0 before triage runs gets it replaced.
+
+### ADR 12. Where rules live: thin endpoints, rich domain, no CQRS handlers
+
+Records the boundary test in the Architecture section above.
+
+- **Context:** Business rules must be changeable, testable and not scattered across endpoints and persistence.
+- **Decision:** If a product owner could change a refusal, a default, a choice or an order of steps, it is a business decision and lives in `Claims.Domain` (methods on `Claim`, `TriagePolicy`), throwing `ClaimValidationException` or `InvalidClaimTransitionException`. Persistence only protects stored data (concurrency tokens, required columns, keys) and never holds a business refusal. Endpoints orchestrate only: load, authorise ownership, call one domain method, save, map the result.
+- **Why no command/handler (CQRS) layer:** an in-house CQRS slice playbook was considered and rejected in the journal. In this codebase each endpoint already is the use case (a few lines around one domain call), nothing is shared between operations that a handler layer would need to host, and the time box rules out the ceremony. Reads are plain EF queries in `ClaimQueries` and the reporting classes.
+- **Consequences:** Rules are unit-testable without HTTP or a database (`ClaimTests`). Cost: endpoints know about `ClaimsDbContext`. Where a rule needs persisted data across claims the endpoint or query still has to gather it.
+
+### ADR 13. 404 rather than 403 for ownership
+
+- **Context:** Telling a claimant "forbidden" on someone else's claim confirms that the claim exists.
+- **Decision:** A claim, document or notification the caller does not own is reported exactly like a missing one: 404. 403 is reserved for the wrong role. This is enforced in the domain too (`ProvideInformation` by another claimant throws `NotFoundException`).
+- **Consequences:** No existence leak. Cost: slightly harder debugging, since a wrong-owner request and a typo look the same.
+
+## Known limitations and deferred review findings
+
+Things found in review or knowingly left out, none blocking the demo:
+
+- Business gaps: no reassignment, no manager role, no multi-currency, no real identity provider (Assumptions 1 to 5).
+- Domain: submit does not validate that enum values are defined (the JSON layer already rejects unknown strings and integers); an overflowing money amount throws a raw `OverflowException` (a 500, not a 400); rejecting a claim leaves open information requests marked open; the incident-date check uses the UTC date.
+- API: the JWT 401 challenge has an empty body; login email match is case-sensitive; `CurrentUser` would throw (500) on an unauthenticated route; queue filters, paging and invalid `assigned` have thin test coverage; the OpenAPI document does not list 400 on the queue; the OpenAPI document and Scalar UI are exposed unconditionally (gate behind `IsDevelopment()` in production).
+- Documents: request-size attributes may be a no-op for minimal APIs (our own 400 fires first, the framework default still bounds the body); a partial file can remain if the copy fails mid-way; the form is buffered before the ownership check; no `nosniff` header; files are on local disk with no virus scan.
+- Frontend: late poll responses can overwrite fresher data, queue loads have no cancellation, `submitInfo` resets the form before success is known, the bell can show a red "0", no `en-GB` locale data is registered (relies on fallback), and the initial bundle (about 489 kB) is close to the 500 kB budget.
+- Tests: no assertions for settle/reject rules on boundary SLA days or 30-day exclusion with data; the Service Bus path has no integration test (README).

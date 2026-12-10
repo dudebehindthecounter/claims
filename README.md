@@ -1,21 +1,97 @@
 # Claims Management Platform
 
-A .NET 10 and Angular claims-management platform for claimants and claims officers.
+A centralised claims platform for a regional insurer (six markets, motor and property claims).
+**Claimants** submit claims, track progress, answer information requests and upload documents.
+**Claims officers** work a prioritised queue, pick up and assess claims, request information, settle or reject, and see their own and the team's workload plus outstanding liability.
+
+Stack: .NET 10 (ASP.NET Core minimal APIs, EF Core + SQLite) and Angular 21 (Angular Material), in one repository.
+Messaging is **Azure Service Bus** instead of the brief's Kafka (a deliberate, recorded deviation; see `docs/DECISIONS.md`, Assumption 13). Without Docker or Azure the app runs on an in-memory transport behind the same `IMessageTransport` interface.
 
 ## Overview
 
+- **Modular monolith** with a transactional outbox: a state change and its events are saved in one transaction, then relayed to the transport and handled by idempotent consumers (async triage, notifications).
+- **Rich domain, thin endpoints.** All business rules live in `Claims.Domain` (`Claim` state machine, `TriagePolicy`, `Money`). There is deliberately no CQRS handler layer.
+- **Contract-first frontend.** The API generates `docs/openapi.json`; the Angular app generates its types from it.
+- **Async triage visible in the UI.** A new claim shows "Assessing" until the triage event is handled; the SPA polls (3 s on claim detail, 15 s for notifications).
+
+More detail: [Architecture](docs/ARCHITECTURE.md), [API](docs/API.md), [Decisions and assumptions](docs/DECISIONS.md), [Walkthrough talk track](docs/WALKTHROUGH.md), [AI collaboration journal](docs/AI-JOURNAL.md).
+
 ## Prerequisites
+
+- .NET 10 SDK (`global.json` pins `10.0.404` with `rollForward: latestFeature`)
+- Node.js 20.19 or later and npm
+- Optional: Docker, only for the Service Bus emulator
 
 ## Run
 
+Open two terminals (PowerShell or any shell) at the repository root.
+
+Terminal 1, the API (http://localhost:5080):
+
+```powershell
+dotnet run --project backend/src/Claims.Api
+```
+
+Terminal 2, the Angular app (http://localhost:4200, proxies `/api` to port 5080):
+
+```powershell
+cd frontend
+npm install
+npx ng serve
+```
+
+Open http://localhost:4200 and pick a demo user. There are no passwords (demo-grade auth, Assumption 2).
+
+| User | Role |
+|---|---|
+| `alice@claimant.demo` | Claimant |
+| `bob@claimant.demo` | Claimant |
+| `olivia@officer.demo` | Claims officer |
+| `omar@officer.demo` | Claims officer |
+
+On first start the API creates `backend/src/Claims.Api/App_Data/claims.db` (SQLite) and seeds the four users and 12 sample claims across all markets and statuses (including some over the 14-day SLA). Delete the `App_Data` folder to reset.
+
+Useful URLs: API docs UI `http://localhost:5080/scalar/v1`, OpenAPI document `http://localhost:5080/openapi/v1.json`, health `http://localhost:5080/health`.
+
 ## Test
 
-## Docs
+```powershell
+dotnet test backend/Claims.slnx
+cd frontend
+npx ng test --watch=false
+npx ng build
+```
+
+Backend tests (xUnit) cover the domain state machine, persistence and the outbox, every API route, the event pipeline, concurrency retries, the dependency rule (architecture test), the Service Bus mapper and options validation, and the OpenAPI document. They all use the in-memory transport and a temporary SQLite file; none need Docker. Building the API regenerates `docs/openapi.json`.
+
+To regenerate the frontend types after an API change: `cd frontend; npm run gen:api`.
 
 ## Azure Service Bus (optional transport)
 
-Default is the in-memory transport. To use Service Bus: `docker compose up -d`, then
-`dotnet run --project backend/src/Claims.Api --environment ServiceBus` (topic `claim-events`, subscriptions `triage` and `notifications`, defined in `servicebus-emulator/Config.json`).
-For a real namespace set `Messaging__ServiceBus__ConnectionString` (env var or user-secrets; never commit it) and create the same entities.
+Default is the in-memory transport. To use Service Bus:
 
-**Status: the Service Bus path is compiled and unit-tested but not run end-to-end** (no Docker or Azure namespace was available). Validate `servicebus-emulator/Config.json` against the current emulator docs before the first run.
+1. Start the emulator: `docker compose up -d`. It defines topic `claim-events` with subscriptions `triage` and `notifications` in `servicebus-emulator/Config.json`.
+2. Run the API with the ServiceBus environment: `dotnet run --project backend/src/Claims.Api --environment ServiceBus`.
+
+For a real Standard-tier namespace set `Messaging__ServiceBus__ConnectionString` (environment variable or user-secrets; never commit it) and create the same topic and subscriptions (both subscriptions need sessions enabled, and the topic needs duplicate detection). The API refuses to start if the connection string is empty or a subscription maps to an unknown handler.
+
+Message mapping: `MessageId` = event id (duplicate detection), `SessionId` = claim id (per-claim ordering), `Subject` = event type (subscription filters).
+
+## What is verified and what is not
+
+**Verified**
+
+- Backend suite: `dotnet test backend/Claims.slnx` gave 89 passed, 0 failed (run from a fresh clone).
+- Frontend suite: `npx ng test --watch=false` gave 27 passed in 10 files, and `npx ng build` succeeded (both from a fresh clone after `npm ci`). The run steps above were also followed from that clone: the API started, seeded and answered `/health`, login and `/scalar/v1`, and `ng serve` served the app (on alternative ports because 5080 and 4200 were in use on the dev machine).
+- API flows exercised over HTTP against the running API: login, submit, async triage, pickup, request information, respond, settle, reserve and liability movement, document upload rejection.
+- Browser smoke check of the running app: login, claimant list, detail and new-claim form, officer queue ordering, pickup, officer detail actions and the dashboard. This found and fixed three issues (money shown as USD instead of GBP, the notification badge overlapping the user name, raw status names on the dashboard).
+
+**Not verified**
+
+- The **Service Bus path end to end.** It is compiled and unit-tested (mapper, serializer, options validation, handler filter), but there is no Docker or Azure namespace on the development machine. `servicebus-emulator/Config.json` was written from memory of the emulator schema and must be validated against the emulator documentation before the first run. Dead-lettering and session behaviour have not been observed.
+- A full browser click-through of every action: respond, upload and download of documents, settle and reject from the UI, and marking a notification read.
+- The Scalar UI at `/scalar/v1` was not opened (the OpenAPI document it renders is tested).
+
+## Known gaps
+
+See "Future work" in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) and "Known limitations" in [docs/DECISIONS.md](docs/DECISIONS.md).
