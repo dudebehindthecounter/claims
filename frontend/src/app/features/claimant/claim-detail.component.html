@@ -49,7 +49,7 @@
               <div><dt>Claim type</dt><dd><span class="type-cell"><mat-icon aria-hidden="true">{{ typeIcon(c.summary.type) }}</mat-icon>{{ c.summary.type }}</span></dd></div>
               <div><dt>Market</dt><dd>{{ c.summary.market }}</dd></div>
               <div><dt>Policy number</dt><dd class="mono">{{ c.policyNumber }}</dd></div>
-              <div><dt>Incident date</dt><dd>{{ c.incidentDate | date: 'd MMM y' : 'UTC' }}</dd></div>
+              <div><dt>Incident date</dt><dd>{{ c.incidentDate | date: 'd MMM y' }}</dd></div>
               @if (c.motor; as m) {
                 <div><dt>Vehicle</dt><dd class="mono">{{ m.vehicleRegistration }}</dd></div>
                 <div><dt>Other party involved</dt><dd>{{ m.thirdPartyInvolved ? 'Yes' : 'No' }}</dd></div>

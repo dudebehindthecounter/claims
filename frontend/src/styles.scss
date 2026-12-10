@@ -55,12 +55,30 @@
   --app-color-neutral-bg: #f3f4f6;
   --app-color-neutral-border: #e5e7eb;
 
-  // Sidebar
+  --app-color-danger-soft: #fee2e2; // icon well on a danger-tinted tile
+  --app-color-on-primary: #ffffff; // text and icons on primary or dark surfaces
+  --app-color-on-primary-soft: #dbeafe; // secondary text on primary or dark surfaces
+  --app-color-on-dark-overlay: rgba(255, 255, 255, 0.16);
+  --app-color-surface-glass: rgba(255, 255, 255, 0.94); // sticky bars over content
+  --app-color-skeleton: #eef0f3;
+  --app-color-skeleton-highlight: #f6f7f9;
+  --app-color-toast-success-bg: #14532d;
+  --app-color-toast-success-action: #bbf7d0;
+  --app-color-toast-error-bg: #7f1d1d;
+  --app-color-toast-error-action: #fecaca;
+
+  // Sidebar and brand panel (dark navy surfaces)
   --app-sidebar-width: 240px;
-  --app-sidebar-bg: #0f1e46;
-  --app-sidebar-text: #c7d2fe;
-  --app-sidebar-text-active: #ffffff;
-  --app-sidebar-active-bg: rgba(255, 255, 255, 0.12);
+  --app-color-sidebar-bg: #0f1e46;
+  --app-color-sidebar-text: #c7d2fe;
+  --app-color-sidebar-text-active: #ffffff;
+  --app-color-sidebar-muted: #a5b4fc;
+  --app-color-sidebar-accent: #93c5fd;
+  --app-color-sidebar-hover-bg: rgba(255, 255, 255, 0.06);
+  --app-color-sidebar-active-bg: rgba(255, 255, 255, 0.12);
+  --app-color-brand-text: #e0e7ff;
+  --app-color-brand-glow: rgba(59, 130, 246, 0.35);
+  --app-color-brand-gradient: linear-gradient(160deg, #0f1e46 0%, #1e3a8a 100%);
 
   --app-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
   --app-shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08);
@@ -86,21 +104,21 @@ html {
   // Pin the system colours to the brief's palette.
   @include mat.theme-overrides(
     (
-      primary: #1d4ed8,
-      on-primary: #ffffff,
-      primary-container: #dbeafe,
-      on-primary-container: #1e3a8a,
-      surface: #ffffff,
-      on-surface: #111827,
-      on-surface-variant: #6b7280,
-      surface-container-lowest: #ffffff,
-      surface-container-low: #ffffff,
-      surface-container: #ffffff,
-      surface-container-high: #ffffff,
-      surface-container-highest: #f3f4f6,
-      outline: #d1d5db,
-      outline-variant: #e5e7eb,
-      error: #b91c1c,
+      primary: var(--app-color-primary),
+      on-primary: var(--app-color-on-primary),
+      primary-container: var(--app-color-on-primary-soft),
+      on-primary-container: var(--app-color-primary-strong),
+      surface: var(--app-color-surface),
+      on-surface: var(--app-color-text),
+      on-surface-variant: var(--app-color-text-secondary),
+      surface-container-lowest: var(--app-color-surface),
+      surface-container-low: var(--app-color-surface),
+      surface-container: var(--app-color-surface),
+      surface-container-high: var(--app-color-surface),
+      surface-container-highest: var(--app-color-neutral-bg),
+      outline: var(--app-color-border-strong),
+      outline-variant: var(--app-color-border),
+      error: var(--app-color-danger),
       corner-full: 8px,
     )
   );
@@ -137,7 +155,7 @@ html {
   );
   @include mat.strong-focus-indicators(
     (
-      border-color: #1d4ed8,
+      border-color: var(--app-color-focus),
       border-width: 2px,
       border-radius: 8px,
     )
@@ -381,6 +399,11 @@ summary:focus-visible,
   tr.clickable {
     cursor: pointer;
   }
+  // Muted text on the blue hover tint needs the darker secondary to stay AA.
+  tr.clickable:hover,
+  tr.clickable:focus-within {
+    --app-color-text-secondary: var(--app-color-text-subtle);
+  }
   tr.clickable:hover td,
   tr.clickable:focus-within td {
     background: var(--app-color-primary-soft);
@@ -485,7 +508,8 @@ summary:focus-visible,
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--app-space-2) var(--app-space-4);
+  gap: var(--app-space-4);
+  align-items: start;
 }
 .full {
   width: 100%;
@@ -507,7 +531,12 @@ summary:focus-visible,
   display: block;
   height: 14px;
   border-radius: var(--app-radius-sm);
-  background: linear-gradient(90deg, #eef0f3 25%, #f6f7f9 37%, #eef0f3 63%);
+  background: linear-gradient(
+    90deg,
+    var(--app-color-skeleton) 25%,
+    var(--app-color-skeleton-highlight) 37%,
+    var(--app-color-skeleton) 63%
+  );
   background-size: 400% 100%;
   animation: app-shimmer 1.4s ease infinite;
 }
@@ -527,14 +556,14 @@ summary:focus-visible,
 
 // Snack bar variants
 .toast-success {
-  --mat-snack-bar-container-color: #14532d;
-  --mat-snack-bar-supporting-text-color: #ffffff;
-  --mat-snack-bar-button-color: #bbf7d0;
+  --mat-snack-bar-container-color: var(--app-color-toast-success-bg);
+  --mat-snack-bar-supporting-text-color: var(--app-color-on-primary);
+  --mat-snack-bar-button-color: var(--app-color-toast-success-action);
 }
 .toast-error {
-  --mat-snack-bar-container-color: #7f1d1d;
-  --mat-snack-bar-supporting-text-color: #ffffff;
-  --mat-snack-bar-button-color: #fecaca;
+  --mat-snack-bar-container-color: var(--app-color-toast-error-bg);
+  --mat-snack-bar-supporting-text-color: var(--app-color-on-primary);
+  --mat-snack-bar-button-color: var(--app-color-toast-error-action);
 }
 
 // Material tweaks

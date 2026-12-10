@@ -67,16 +67,16 @@ interface UserGroup {
   `,
   styles: `
     .split { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
-    .brand { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 40px 48px; color: #e0e7ff;
-      background: radial-gradient(circle at 20% 10%, rgba(59, 130, 246, 0.35), transparent 50%), linear-gradient(160deg, #0f1e46 0%, #1e3a8a 100%); }
-    .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: #fff; }
-    .mark { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: #1d4ed8; }
-    h1 { color: #fff; font-size: 32px; line-height: 1.2; font-weight: 700; max-width: 460px; }
-    .pitch p { font-size: 16px; line-height: 1.6; max-width: 460px; color: #c7d2fe; }
+    .brand { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 40px 48px; color: var(--app-color-brand-text);
+      background: radial-gradient(circle at 20% 10%, var(--app-color-brand-glow), transparent 50%), var(--app-color-brand-gradient); }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--app-color-on-primary); }
+    .mark { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: var(--app-color-primary); }
+    h1 { color: var(--app-color-on-primary); font-size: 32px; line-height: 1.2; font-weight: 700; max-width: 460px; }
+    .pitch p { font-size: 16px; line-height: 1.6; max-width: 460px; color: var(--app-color-sidebar-text); }
     .pitch ul { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 12px; }
     .pitch li { display: flex; align-items: center; gap: 10px; }
-    .pitch mat-icon { color: #93c5fd; }
-    .small { font-size: 13px; color: #a5b4fc; margin: 0; }
+    .pitch mat-icon { color: var(--app-color-sidebar-accent); }
+    .small { font-size: 13px; color: var(--app-color-sidebar-muted); margin: 0; }
     .panel { display: grid; place-items: center; padding: 32px 16px; }
     .picker { width: 100%; max-width: 480px; overflow: hidden; }
     h2 { font-size: 22px; font-weight: 700; }

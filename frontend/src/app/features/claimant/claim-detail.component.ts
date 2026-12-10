@@ -8,7 +8,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { Subscription, exhaustMap, retry, take, takeWhile, throwError, timeout, timer } from 'rxjs';
+import { Subscription, distinctUntilChanged, exhaustMap, map, retry, take, takeWhile, throwError, timeout, timer } from 'rxjs';
 import { ClaimDetail, DocumentDto, InformationRequest } from '../../core/api/api-types';
 import { ClaimsApiService } from '../../core/api/claims-api.service';
 import { saveBlob } from '../../shared/download';
@@ -44,7 +44,9 @@ export class ClaimDetailComponent {
   private readonly api = inject(ClaimsApiService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
+  private readonly route = inject(ActivatedRoute);
+  /** Current claim id; the route is reused when only :id changes (e.g. opening a notification). */
+  private id = '';
 
   protected readonly claim = signal<ClaimDetail | null>(null);
   protected readonly actionError = signal<string | null>(null);
@@ -74,7 +76,29 @@ export class ClaimDetailComponent {
   private pollSub?: Subscription;
 
   constructor() {
+    this.route.paramMap
+      .pipe(
+        map((p) => p.get('id') ?? ''),
+        distinctUntilChanged(),
+        takeUntilDestroyed(),
+      )
+      .subscribe((id) => this.load(id));
+  }
+
+  /** Shows the claim for `id` from scratch: clears the previous claim's state and restarts polling. */
+  private load(id: string): void {
+    this.id = id;
+    this.claim.set(null);
+    this.actionError.set(null);
+    this.pollError.set(null);
+    this.busy.set(false);
+    this.drafts.set({});
     this.startPolling();
+  }
+
+  /** Ignores late responses for a claim we have navigated away from. */
+  private accept(c: ClaimDetail): void {
+    if (c.summary.id === this.id) this.claim.set(c);
   }
 
   /** Re-fetches every 3 s while Unassessed; stops on destroy, on the first assessed result, or after MAX_POLLS. */
@@ -116,7 +140,7 @@ export class ClaimDetailComponent {
 
   private refetch(): void {
     this.api.get(this.id).subscribe({
-      next: (c) => this.claim.set(c),
+      next: (c) => this.accept(c),
       error: (e) => this.actionError.set(problemMessage(e)),
     });
   }
@@ -143,7 +167,7 @@ export class ClaimDetailComponent {
     this.actionError.set(null);
     this.api.respond(this.id, r.id, text.trim()).subscribe({
       next: (c) => {
-        this.claim.set(c);
+        this.accept(c);
         this.busy.set(false);
         this.drafts.update(({ [r.id]: _, ...rest }) => rest);
         this.toast.success('Response sent');

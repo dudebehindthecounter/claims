@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { NEVER, defer, of, throwError } from 'rxjs';
@@ -34,7 +34,7 @@ describe('ClaimDetailComponent polling', () => {
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
         { provide: ClaimsApiService, useValue: { get: api } },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'c1' } } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'c1' })) } },
       ],
     });
     const fixture = TestBed.createComponent(ClaimDetailComponent);
@@ -128,7 +128,7 @@ describe('ClaimDetailComponent closed claim', () => {
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
         { provide: ClaimsApiService, useValue: { get: () => of(rejected) } },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'c1' } } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'c1' })) } },
       ],
     });
     const fixture = TestBed.createComponent(ClaimDetailComponent);
@@ -155,7 +155,7 @@ describe('ClaimDetailComponent closed claim', () => {
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
         { provide: ClaimsApiService, useValue: { get: () => of(open) } },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'c1' } } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'c1' })) } },
       ],
     });
     const fixture = TestBed.createComponent(ClaimDetailComponent);

@@ -45,7 +45,7 @@ import { RelativeTimePipe } from './format.pipes';
   styles: `
     :host { display: inline-block; }
     button { position: relative; }
-    .count { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--app-color-danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px #fff; font-variant-numeric: tabular-nums; }
+    .count { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--app-color-danger); color: var(--app-color-on-primary); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--app-color-surface); font-variant-numeric: tabular-nums; }
     .head { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px 10px; border-bottom: 1px solid var(--app-color-border); }
     .pill { font-size: 12px; font-weight: 600; color: var(--app-color-primary); background: var(--app-color-primary-soft); padding: 0 8px; border-radius: 999px; }
     .item { display: flex; align-items: stretch; border-bottom: 1px solid var(--app-color-border); }

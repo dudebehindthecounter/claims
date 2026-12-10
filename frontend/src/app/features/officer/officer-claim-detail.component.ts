@@ -9,7 +9,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { Observable } from 'rxjs';
+import { Observable, distinctUntilChanged, map } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ClaimDetail, DocumentDto } from '../../core/api/api-types';
 import { ClaimsApiService } from '../../core/api/claims-api.service';
 import { OfficerApiService } from '../../core/api/officer-api.service';
@@ -47,7 +48,9 @@ export class OfficerClaimDetailComponent {
   private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
   private readonly gbp = new GbpPipe();
-  protected readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
+  private readonly route = inject(ActivatedRoute);
+  /** Current claim id; the route is reused when only :id changes (e.g. opening a notification). */
+  private id = '';
 
   protected readonly claim = signal<ClaimDetail | null>(null);
   protected readonly error = signal<string | null>(null);
@@ -95,7 +98,31 @@ export class OfficerClaimDetailComponent {
   protected readonly rejectForm = this.fb.group({ reason: ['', [Validators.required, this.notBlank]] });
 
   constructor() {
+    this.route.paramMap
+      .pipe(
+        map((p) => p.get('id') ?? ''),
+        distinctUntilChanged(),
+        takeUntilDestroyed(),
+      )
+      .subscribe((id) => this.load(id));
+  }
+
+  /** Shows the claim for `id` from scratch, with empty action forms. */
+  private load(id: string): void {
+    this.id = id;
+    this.claim.set(null);
+    this.error.set(null);
+    this.busy.set(false);
+    for (const f of [this.infoForm, this.reserveForm, this.settleForm, this.rejectForm]) f.reset();
     this.refetch();
+  }
+
+  /** Ignores late responses for a claim we have navigated away from. */
+  private accept(c: ClaimDetail): boolean {
+    if (c.summary.id !== this.id) return false;
+    this.claim.set(c);
+    this.applyLimits(c);
+    return true;
   }
 
   private notBlank(c: { value: string }) {
@@ -104,10 +131,7 @@ export class OfficerClaimDetailComponent {
 
   private refetch(): void {
     this.claimsApi.get(this.id).subscribe({
-      next: (c) => {
-        this.claim.set(c);
-        this.applyLimits(c);
-      },
+      next: (c) => this.accept(c),
       error: (e) => this.error.set(problemMessage(e, "Couldn't load the claim.")),
     });
   }
@@ -124,9 +148,8 @@ export class OfficerClaimDetailComponent {
     this.error.set(null);
     call.subscribe({
       next: (c) => {
-        this.claim.set(c);
-        this.applyLimits(c);
         this.busy.set(false);
+        if (!this.accept(c)) return;
         onSuccess?.();
         if (successMessage) this.toast.success(successMessage);
       },

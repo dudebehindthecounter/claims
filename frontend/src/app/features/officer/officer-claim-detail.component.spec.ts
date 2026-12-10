@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { OfficerClaimDetailComponent } from './officer-claim-detail.component';
 import { ClaimsApiService } from '../../core/api/claims-api.service';
 import { OfficerApiService } from '../../core/api/officer-api.service';
@@ -28,7 +28,7 @@ describe('OfficerClaimDetailComponent actions', () => {
         { provide: OfficerApiService, useValue: { reject } },
         { provide: AuthService, useValue: { user: signal({ id: 'me', email: 'o@x', displayName: 'Olivia Officer', role: 'ClaimsOfficer' }) } },
         { provide: MatDialog, useValue: { open } },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'c1' } } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'c1' })) } },
       ],
     });
     const fixture = TestBed.createComponent(OfficerClaimDetailComponent);
@@ -54,5 +54,31 @@ describe('OfficerClaimDetailComponent actions', () => {
     const { reject, open } = setup(false);
     expect(open).toHaveBeenCalledTimes(1);
     expect(reject).not.toHaveBeenCalled();
+  });
+});
+
+describe('OfficerClaimDetailComponent route reuse', () => {
+  it('loads the new claim when only the :id param changes', () => {
+    const params = new BehaviorSubject(convertToParamMap({ id: 'c1' }));
+    const get = vi.fn((id: string) => of({ ...claim, summary: { ...claim.summary, id, reference: `CLM-${id}` } }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ClaimsApiService, useValue: { get } },
+        { provide: OfficerApiService, useValue: {} },
+        { provide: AuthService, useValue: { user: signal({ id: 'me', email: 'o@x', displayName: 'Olivia Officer', role: 'ClaimsOfficer' }) } },
+        { provide: ActivatedRoute, useValue: { paramMap: params } },
+      ],
+    });
+    const fixture = TestBed.createComponent(OfficerClaimDetailComponent);
+    fixture.detectChanges();
+    const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text()).toContain('CLM-c1');
+
+    params.next(convertToParamMap({ id: 'c2' }));
+    fixture.detectChanges();
+    expect(get).toHaveBeenLastCalledWith('c2');
+    expect(text()).toContain('CLM-c2');
+    expect(text()).not.toContain('CLM-c1');
   });
 });
