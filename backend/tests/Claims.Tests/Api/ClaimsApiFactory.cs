@@ -6,6 +6,9 @@ using Claims.Api.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Claims.Tests.Api;
 
@@ -16,12 +19,17 @@ public sealed class ClaimsApiFactory : WebApplicationFactory<Program>
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"claims-test-{Guid.NewGuid()}.db");
     private readonly string _documentsPath = Path.Combine(Path.GetTempPath(), $"claims-docs-{Guid.NewGuid()}");
 
+    /// <summary>Settable clock registered as the DI TimeProvider. Create authenticated clients after advancing it.</summary>
+    // Ticks 1 ms per read so claims submitted back-to-back keep a stable newest-first order, as with the real clock.
+    public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow) { AutoAdvanceAmount = TimeSpan.FromMilliseconds(1) };
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Messaging:Transport", "InMemory");
         builder.UseSetting("Seed:SampleClaims", "false");
         builder.UseSetting("ConnectionStrings:Claims", $"Data Source={_dbPath}");
         builder.UseSetting("Documents:StoragePath", _documentsPath);
+        builder.ConfigureServices(s => s.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock)));
     }
 
     protected override void Dispose(bool disposing)

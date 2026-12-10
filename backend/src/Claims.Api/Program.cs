@@ -1,6 +1,7 @@
 using System.Text;
 using Claims.Api.Claims;
 using Claims.Api.Documents;
+using Claims.Api.Reporting;
 using System.Text.Json.Serialization;
 using Claims.Api.Auth;
 using Claims.Domain;
@@ -81,6 +82,7 @@ app.MapAuthEndpoints();
 app.MapClaimantEndpoints();
 app.MapOfficerEndpoints();
 app.MapDocumentEndpoints();
+app.MapReportingEndpoints();
 
 app.Run();
 
