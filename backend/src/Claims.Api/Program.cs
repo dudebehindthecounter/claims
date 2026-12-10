@@ -2,6 +2,9 @@ using System.Text;
 using Claims.Api.Claims;
 using Claims.Api.Documents;
 using Claims.Api.Reporting;
+using Claims.Api.Handlers;
+using Claims.Api.Infrastructure.Messaging;
+using Claims.Api.Notifications;
 using System.Text.Json.Serialization;
 using Claims.Api.Auth;
 using Claims.Domain;
@@ -29,6 +32,24 @@ builder.Services.AddOptions<JwtSettings>().Bind(builder.Configuration.GetSection
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddSingleton<Claims.Api.Infrastructure.Documents.DocumentStorage>();
+
+// Event pipeline: outbox -> transport -> dispatcher -> idempotent handlers.
+builder.Services.AddSingleton<IEventHandler, TriageHandler>();
+builder.Services.AddSingleton<IEventHandler, NotificationHandler>();
+builder.Services.AddSingleton<EventDispatcher>();
+switch (builder.Configuration["Messaging:Transport"])
+{
+    case "InMemory":
+        builder.Services.AddSingleton<InMemoryTransport>();
+        builder.Services.AddSingleton<IMessageTransport>(sp => sp.GetRequiredService<InMemoryTransport>());
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<InMemoryTransport>());
+        break;
+    default:
+        throw new InvalidOperationException(
+            $"Messaging:Transport '{builder.Configuration["Messaging:Transport"]}' is not supported (use InMemory).");
+}
+builder.Services.AddSingleton<OutboxDispatcherService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<OutboxDispatcherService>());
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 // Configured via DI so validation uses the same TimeProvider as token issuance.
@@ -83,6 +104,7 @@ app.MapClaimantEndpoints();
 app.MapOfficerEndpoints();
 app.MapDocumentEndpoints();
 app.MapReportingEndpoints();
+app.MapNotificationEndpoints();
 
 app.Run();
 

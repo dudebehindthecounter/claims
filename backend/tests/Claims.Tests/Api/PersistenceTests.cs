@@ -5,12 +5,22 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Claims.Tests.Api;
 
-public class PersistenceTests : IClassFixture<ClaimsApiFactory>
+/// <summary>Outbox polling is effectively off, so these tests observe raw persistence without the async pipeline racing them.</summary>
+public sealed class PersistenceFactory : ClaimsApiFactory
+{
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("Messaging:OutboxPollMs", int.MaxValue.ToString());
+    }
+}
+
+public class PersistenceTests : IClassFixture<PersistenceFactory>
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
     private readonly ClaimsApiFactory _factory;
 
-    public PersistenceTests(ClaimsApiFactory factory) => _factory = factory;
+    public PersistenceTests(PersistenceFactory factory) => _factory = factory;
 
     private static Claim NewMotorClaim() => Claim.Submit(new NewClaim(SeedData.AliceId, ClaimType.Motor, Market.UK,
         "POL-1", new DateOnly(2026, 11, 20), "Rear-ended", 120_000, new MotorDetails("AB12 CDE", false), null), Now);

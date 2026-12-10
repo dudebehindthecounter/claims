@@ -22,7 +22,9 @@ public class OfficerApiTests : IClassFixture<ClaimsApiFactory>
         var alice = await factory.ClientForAsync("alice@claimant.demo");
         var response = await alice.PostAsJsonAsync("/api/claims", MotorRequest(amount), ClaimsApiFactory.Json);
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<ClaimDetailDto>(ClaimsApiFactory.Json))!.Summary.Id;
+        var id = (await response.Content.ReadFromJsonAsync<ClaimDetailDto>(ClaimsApiFactory.Json))!.Summary.Id;
+        await factory.WaitForTriageAsync(id); // later commands would otherwise race the async triage save (409)
+        return id;
     }
 
     private Task<Guid> SubmitAsAliceAsync(decimal amount = 2500m) => SubmitAsAliceAsync(_factory, amount);

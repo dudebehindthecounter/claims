@@ -18,7 +18,9 @@ public class ReportingApiTests
             "Rear-ended at lights", amount, new MotorDetails("AB12 CDE", false), null);
         var response = await client.PostAsJsonAsync("/api/claims", request, ClaimsApiFactory.Json);
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<ClaimDetailDto>(ClaimsApiFactory.Json))!.Summary.Id;
+        var id = (await response.Content.ReadFromJsonAsync<ClaimDetailDto>(ClaimsApiFactory.Json))!.Summary.Id;
+        await f.WaitForTriageAsync(id); // later commands would otherwise race the async triage save (409)
+        return id;
     }
 
     /// <summary>Idempotent, so it stays correct whether or not automatic triage has already run.</summary>

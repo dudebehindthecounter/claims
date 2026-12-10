@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Claims.Api.Infrastructure.Messaging;
 using Claims.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -7,8 +8,6 @@ namespace Claims.Api.Infrastructure.Persistence;
 
 public class ClaimsDbContext(DbContextOptions<ClaimsDbContext> options) : DbContext(options)
 {
-    private static readonly JsonSerializerOptions PayloadOptions = new(JsonSerializerDefaults.Web);
-
     public DbSet<Claim> Claims => Set<Claim>();
     public DbSet<InformationRequest> InformationRequests => Set<InformationRequest>();
     public DbSet<User> Users => Set<User>();
@@ -112,7 +111,7 @@ public class ClaimsDbContext(DbContextOptions<ClaimsDbContext> options) : DbCont
                     Id = Guid.NewGuid(),
                     ClaimId = evt.ClaimId,
                     EventType = type.Name,
-                    Payload = JsonSerializer.Serialize(evt, type, PayloadOptions),
+                    Payload = JsonSerializer.Serialize(evt, type, EventJson.Options),
                     OccurredAt = evt.OccurredAt,
                 });
                 Timeline.Add(new ClaimTimelineEntry

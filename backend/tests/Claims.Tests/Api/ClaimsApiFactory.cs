@@ -3,16 +3,19 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Claims.Api.Auth;
+using Claims.Api.Infrastructure.Persistence;
+using Claims.Domain;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Claims.Tests.Api;
 
-public sealed class ClaimsApiFactory : WebApplicationFactory<Program>
+public class ClaimsApiFactory : WebApplicationFactory<Program>
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -26,6 +29,8 @@ public sealed class ClaimsApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Messaging:Transport", "InMemory");
+        // Poll faster than the 500 ms default so tests waiting on the pipeline stay quick.
+        builder.UseSetting("Messaging:OutboxPollMs", "50");
         builder.UseSetting("Seed:SampleClaims", "false");
         builder.UseSetting("ConnectionStrings:Claims", $"Data Source={_dbPath}");
         builder.UseSetting("Documents:StoragePath", _documentsPath);
@@ -62,4 +67,16 @@ public static class ClaimsApiFactoryExtensions
         authed.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
         return authed;
     }
+
+    /// <summary>
+    /// Waits until automatic triage has saved the claim. Commands issued before that can race the triage save
+    /// (both bump <c>Claim.Version</c>) and get a legitimate 409, so tests that mutate a claim call this first.
+    /// </summary>
+    public static Task WaitForTriageAsync(this WebApplicationFactory<Program> factory, Guid claimId) =>
+        Eventually.AssertAsync(async () =>
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<ClaimsDbContext>();
+            return await db.Claims.AsNoTracking().AnyAsync(c => c.Id == claimId && c.Priority != ClaimPriority.Unassessed);
+        });
 }

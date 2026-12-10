@@ -19,7 +19,9 @@ public class DocumentApiTests : IClassFixture<ClaimsApiFactory>
             DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-3)), "Rear-ended", 1000m, new MotorDetails("AB12 CDE", false), null);
         var response = await alice.PostAsJsonAsync("/api/claims", request, ClaimsApiFactory.Json);
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<ClaimDetailDto>(ClaimsApiFactory.Json))!.Summary.Id;
+        var id = (await response.Content.ReadFromJsonAsync<ClaimDetailDto>(ClaimsApiFactory.Json))!.Summary.Id;
+        await _factory.WaitForTriageAsync(id); // uploads and commands would otherwise race the async triage save (409)
+        return id;
     }
 
     private static MultipartFormDataContent Form(byte[] bytes, string fileName, string contentType)
