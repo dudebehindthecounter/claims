@@ -18,15 +18,24 @@ public static class ClaimantEndpoints
             db.Claims.Add(claim);
             await db.SaveChangesAsync();
             return Results.Created($"/api/claims/{claim.Id}", await ClaimQueries.GetDetailAsync(db, claim.Id, user, now));
-        }).RequireAuthorization("Claimant");
+        }).RequireAuthorization("Claimant")
+            .WithName("SubmitClaim").WithTags("Claims")
+            .Produces<ClaimDetailDto>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status403Forbidden);
 
         app.MapGet("/api/claims/mine", async (CurrentUser user, ClaimsDbContext db, TimeProvider time) =>
             Results.Ok(await ClaimQueries.ListForClaimantAsync(db, user.Id, time.GetUtcNow())))
-            .RequireAuthorization("Claimant");
+            .RequireAuthorization("Claimant")
+            .WithName("ListMyClaims").WithTags("Claims")
+            .Produces<List<ClaimSummaryDto>>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status403Forbidden);
 
         app.MapGet("/api/claims/{id:guid}", async (Guid id, CurrentUser user, ClaimsDbContext db, TimeProvider time) =>
             Results.Ok(await ClaimQueries.GetDetailAsync(db, id, user, time.GetUtcNow())))
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .WithName("GetClaim").WithTags("Claims")
+            .Produces<ClaimDetailDto>().ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         app.MapPost("/api/claims/{id:guid}/information-requests/{requestId:guid}/response",
             async (Guid id, Guid requestId, RespondRequest request, CurrentUser user, ClaimsDbContext db, TimeProvider time) =>
@@ -38,7 +47,11 @@ public static class ClaimantEndpoints
                     claim.ProvideInformation(user.Id, requestId, request.Response ?? "", now);
                 });
                 return Results.Ok(await ClaimQueries.GetDetailAsync(db, id, user, now));
-            }).RequireAuthorization("Claimant");
+            }).RequireAuthorization("Claimant")
+            .WithName("RespondToInformationRequest").WithTags("Claims")
+            .Produces<ClaimDetailDto>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
 
         return app;
     }

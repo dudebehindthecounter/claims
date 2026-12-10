@@ -19,7 +19,9 @@ public static class NotificationEndpoints
                 .Select(n => new NotificationDto(n.Id, n.ClaimId, n.Message, n.CreatedAt, n.ReadAt != null))
                 .ToListAsync();
             return Results.Ok(items);
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+            .WithName("ListNotifications").WithTags("Notifications")
+            .Produces<List<NotificationDto>>().ProducesProblem(StatusCodes.Status401Unauthorized);
 
         app.MapPost("/api/notifications/{id:guid}/read", async (Guid id, CurrentUser user, ClaimsDbContext db, TimeProvider time) =>
         {
@@ -29,7 +31,10 @@ public static class NotificationEndpoints
             notification.ReadAt ??= time.GetUtcNow();
             await db.SaveChangesAsync();
             return Results.NoContent();
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+            .WithName("MarkNotificationRead").WithTags("Notifications")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         return app;
     }

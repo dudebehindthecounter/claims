@@ -65,7 +65,11 @@ public static class DocumentEndpoints
             }).RequireAuthorization()
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(requestLimit),
-                new RequestFormLimitsAttribute { MultipartBodyLengthLimit = requestLimit });
+                new RequestFormLimitsAttribute { MultipartBodyLengthLimit = requestLimit })
+            .WithName("UploadDocument").WithTags("Documents")
+            .Produces<DocumentDto>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         app.MapGet("/api/claims/{id:guid}/documents/{documentId:guid}",
             async (Guid id, Guid documentId, CurrentUser user, ClaimsDbContext db, DocumentStorage storage, CancellationToken ct) =>
@@ -75,7 +79,10 @@ public static class DocumentEndpoints
                 var document = await db.Documents.AsNoTracking().FirstOrDefaultAsync(d => d.Id == documentId && d.ClaimId == id, ct)
                                ?? throw new NotFoundException("Document not found.");
                 return Results.File(storage.OpenRead(document.StorageKey), document.ContentType, document.FileName);
-            }).RequireAuthorization();
+            }).RequireAuthorization()
+            .WithName("DownloadDocument").WithTags("Documents")
+            .Produces(StatusCodes.Status200OK, typeof(void), "application/pdf", "image/jpeg", "image/png")
+            .ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound);
 
         return app;
     }

@@ -19,13 +19,17 @@ public static class AuthEndpoints
             return user is null
                 ? Results.Problem(title: "Unknown user", detail: "No demo user has that email.", statusCode: StatusCodes.Status401Unauthorized)
                 : Results.Ok(new LoginResponse(tokens.Issue(user), ToDto(user)));
-        }).AllowAnonymous();
+        }).AllowAnonymous()
+          .WithName("Login").WithTags("Auth")
+          .Produces<LoginResponse>().ProducesProblem(StatusCodes.Status401Unauthorized);
 
         app.MapGet("/api/me", async (CurrentUser current, ClaimsDbContext db, CancellationToken ct) =>
         {
             var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == current.Id, ct);
             return user is null ? Results.Unauthorized() : Results.Ok(ToDto(user));
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .WithName("GetMe").WithTags("Auth")
+          .Produces<UserDto>().ProducesProblem(StatusCodes.Status401Unauthorized);
 
         return app;
     }

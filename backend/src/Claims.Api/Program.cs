@@ -3,7 +3,10 @@ using Claims.Api.Claims;
 using Claims.Api.Documents;
 using Claims.Api.Reporting;
 using Claims.Api.Handlers;
+using Claims.Api.Infrastructure;
 using Claims.Api.Infrastructure.Messaging;
+using Claims.Api.Infrastructure.OpenApi;
+using Scalar.AspNetCore;
 using Claims.Api.Notifications;
 using System.Text.Json.Serialization;
 using Claims.Api.Auth;
@@ -23,6 +26,7 @@ var connectionString = builder.Configuration.GetConnectionString("Claims")
 builder.Services.AddDbContext<ClaimsDbContext>(o => o.UseSqlite(connectionString));
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 builder.Services.AddProblemDetails();
+builder.Services.AddClaimsOpenApi();
 builder.Services.AddExceptionHandler<Claims.Api.Errors.DomainExceptionHandler>();
 builder.Services.AddHttpContextAccessor();
 
@@ -42,7 +46,7 @@ switch (builder.Configuration["Messaging:Transport"])
     case "InMemory":
         builder.Services.AddSingleton<InMemoryTransport>();
         builder.Services.AddSingleton<IMessageTransport>(sp => sp.GetRequiredService<InMemoryTransport>());
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<InMemoryTransport>());
+        if (!BuildContext.IsOpenApiGeneration) builder.Services.AddHostedService(sp => sp.GetRequiredService<InMemoryTransport>());
         break;
     case "ServiceBus":
         builder.Services.AddOptions<ServiceBusOptions>().Bind(builder.Configuration.GetSection("Messaging:ServiceBus"))
@@ -51,14 +55,14 @@ switch (builder.Configuration["Messaging:Transport"])
         builder.Services.AddSingleton(sp => new Azure.Messaging.ServiceBus.ServiceBusClient(sp.GetRequiredService<IOptions<ServiceBusOptions>>().Value.ConnectionString));
         builder.Services.AddSingleton<ServiceBusTransport>();
         builder.Services.AddSingleton<IMessageTransport>(sp => sp.GetRequiredService<ServiceBusTransport>());
-        builder.Services.AddHostedService<ServiceBusConsumerService>();
+        if (!BuildContext.IsOpenApiGeneration) builder.Services.AddHostedService<ServiceBusConsumerService>();
         break;
     default:
         throw new InvalidOperationException(
             $"Messaging:Transport '{builder.Configuration["Messaging:Transport"]}' is not supported (use InMemory or ServiceBus).");
 }
 builder.Services.AddSingleton<OutboxDispatcherService>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<OutboxDispatcherService>());
+if (!BuildContext.IsOpenApiGeneration) builder.Services.AddHostedService(sp => sp.GetRequiredService<OutboxDispatcherService>());
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 // Configured via DI so validation uses the same TimeProvider as token issuance.
@@ -93,8 +97,10 @@ builder.Services.AddAuthorizationBuilder()
 
 var app = builder.Build();
 
-await using (var scope = app.Services.CreateAsyncScope())
+// Build-time OpenAPI generation only needs the endpoint metadata: no database, seeding or broker.
+if (!BuildContext.IsOpenApiGeneration)
 {
+    await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<ClaimsDbContext>();
     var dataSource = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource;
     if (Path.GetDirectoryName(dataSource) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
@@ -107,7 +113,10 @@ app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health", () => Results.Ok(new HealthDto("ok")))
+    .WithName("GetHealth").WithTags("Health").Produces<HealthDto>().AllowAnonymous();
+app.MapOpenApi();
+app.MapScalarApiReference();
 app.MapAuthEndpoints();
 app.MapClaimantEndpoints();
 app.MapOfficerEndpoints();
@@ -116,5 +125,7 @@ app.MapReportingEndpoints();
 app.MapNotificationEndpoints();
 
 app.Run();
+
+public record HealthDto(string Status);
 
 public partial class Program;
