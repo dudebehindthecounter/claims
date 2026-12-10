@@ -32,10 +32,11 @@ public static class ClaimantEndpoints
             async (Guid id, Guid requestId, RespondRequest request, CurrentUser user, ClaimsDbContext db, TimeProvider time) =>
             {
                 var now = time.GetUtcNow();
-                var claim = await db.Claims.Include(c => c.InformationRequests).FirstOrDefaultAsync(c => c.Id == id);
-                if (claim is null || claim.ClaimantId != user.Id) throw new NotFoundException("Claim not found.");
-                claim.ProvideInformation(user.Id, requestId, request.Response ?? "", now);
-                await db.SaveChangesAsync();
+                await ClaimCommand.ExecuteAsync(db, id, claim =>
+                {
+                    if (claim.ClaimantId != user.Id) throw new NotFoundException("Claim not found.");
+                    claim.ProvideInformation(user.Id, requestId, request.Response ?? "", now);
+                });
                 return Results.Ok(await ClaimQueries.GetDetailAsync(db, id, user, now));
             }).RequireAuthorization("Claimant");
 

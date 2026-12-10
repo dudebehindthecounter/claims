@@ -44,16 +44,18 @@ public static class DocumentEndpoints
                 await using (var stream = file.OpenReadStream()) key = await storage.SaveAsync(stream, ct);
                 try
                 {
-                    claim.RecordDocument(user.Id, documentId, fileName, now);
-                    var document = new ClaimDocument
+                    // On a retry the tracker is cleared, so the document row is added again with the reloaded claim.
+                    await ClaimCommand.ExecuteAsync(db, id, c =>
                     {
-                        Id = documentId, ClaimId = id, FileName = fileName, ContentType = contentType, SizeBytes = file.Length,
-                        StorageKey = key, UploadedBy = user.Id, UploadedAt = now,
-                    };
-                    db.Documents.Add(document);
-                    await db.SaveChangesAsync(ct);
+                        c.RecordDocument(user.Id, documentId, fileName, now);
+                        db.Documents.Add(new ClaimDocument
+                        {
+                            Id = documentId, ClaimId = id, FileName = fileName, ContentType = contentType, SizeBytes = file.Length,
+                            StorageKey = key, UploadedBy = user.Id, UploadedAt = now,
+                        });
+                    }, loaded: claim, ct);
                     return Results.Created($"/api/claims/{id}/documents/{documentId}",
-                        new DocumentDto(documentId, fileName, contentType, document.SizeBytes, now));
+                        new DocumentDto(documentId, fileName, contentType, file.Length, now));
                 }
                 catch
                 {

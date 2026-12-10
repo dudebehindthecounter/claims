@@ -41,15 +41,12 @@ public static class OfficerEndpoints
     private static async Task<IResult> Command(Guid id, CurrentUser user, ClaimsDbContext db, TimeProvider time,
         Action<Claim, DateTimeOffset> action) => Results.Ok(await RunAsync(id, user, db, time, action));
 
-    /// <summary>Load the claim, call one domain method, save, and return the new detail.</summary>
+    /// <summary>Load the claim, call one domain method, save (retrying once on a concurrency conflict), and return the new detail.</summary>
     private static async Task<ClaimDetailDto> RunAsync(Guid id, CurrentUser user, ClaimsDbContext db, TimeProvider time,
         Action<Claim, DateTimeOffset> action)
     {
         var now = time.GetUtcNow();
-        var claim = await db.Claims.Include(c => c.InformationRequests).FirstOrDefaultAsync(c => c.Id == id)
-                    ?? throw new NotFoundException("Claim not found.");
-        action(claim, now);
-        await db.SaveChangesAsync();
+        await ClaimCommand.ExecuteAsync(db, id, c => action(c, now));
         return await ClaimQueries.GetDetailAsync(db, id, user, now);
     }
 }

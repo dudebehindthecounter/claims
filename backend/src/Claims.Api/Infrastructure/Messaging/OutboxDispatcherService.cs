@@ -22,7 +22,7 @@ public sealed class OutboxDispatcherService(
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ClaimsDbContext>();
         var batch = await db.Outbox.Where(o => o.PublishedAt == null)
-            .OrderBy(o => o.OccurredAt).Take(BatchSize).ToListAsync(ct);
+            .OrderBy(o => o.OccurredAt).ThenBy(o => o.Id).Take(BatchSize).ToListAsync(ct);
 
         var published = 0;
         foreach (var message in batch)
