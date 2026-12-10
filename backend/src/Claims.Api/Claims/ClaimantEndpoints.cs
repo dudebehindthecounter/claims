@@ -1,7 +1,6 @@
 using Claims.Api.Auth;
 using Claims.Api.Infrastructure.Persistence;
 using Claims.Domain;
-using Microsoft.EntityFrameworkCore;
 
 namespace Claims.Api.Claims;
 
@@ -40,13 +39,12 @@ public static class ClaimantEndpoints
         app.MapPost("/api/claims/{id:guid}/information-requests/{requestId:guid}/response",
             async (Guid id, Guid requestId, RespondRequest request, CurrentUser user, ClaimsDbContext db, TimeProvider time) =>
             {
-                var now = time.GetUtcNow();
                 await ClaimCommand.ExecuteAsync(db, id, claim =>
                 {
                     if (claim.ClaimantId != user.Id) throw new NotFoundException("Claim not found.");
-                    claim.ProvideInformation(user.Id, requestId, request.Response ?? "", now);
+                    claim.ProvideInformation(user.Id, requestId, request.Response ?? "", time.GetUtcNow()); // fresh per attempt
                 });
-                return Results.Ok(await ClaimQueries.GetDetailAsync(db, id, user, now));
+                return Results.Ok(await ClaimQueries.GetDetailAsync(db, id, user, time.GetUtcNow()));
             }).RequireAuthorization("Claimant")
             .WithName("RespondToInformationRequest").WithTags("Claims")
             .Produces<ClaimDetailDto>().ProducesProblem(StatusCodes.Status400BadRequest)

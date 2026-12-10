@@ -145,4 +145,23 @@ public class PersistenceTests : IClassFixture<PersistenceFactory>
         var sum = await db.Claims.SumAsync(c => c.ReserveAmountMinor);
         Assert.True(sum >= 0);
     }
+
+    [Fact]
+    public async Task Duplicate_claim_reference_fails_to_save()
+    {
+        var first = NewMotorClaim();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ClaimsDbContext>();
+            db.Claims.Add(first);
+            await db.SaveChangesAsync();
+        }
+
+        using var scope2 = _factory.Services.CreateScope();
+        var db2 = scope2.ServiceProvider.GetRequiredService<ClaimsDbContext>();
+        var second = NewMotorClaim();
+        db2.Claims.Add(second);
+        db2.Entry(second).Property(c => c.Reference).CurrentValue = first.Reference; // simulate a generator collision
+        await Assert.ThrowsAsync<DbUpdateException>(() => db2.SaveChangesAsync());
+    }
 }

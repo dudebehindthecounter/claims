@@ -11,7 +11,8 @@ namespace Claims.Api.Claims;
 /// </summary>
 public static class ClaimCommand
 {
-    /// <param name="apply">Called with the loaded claim on each attempt. It may add other entities to <paramref name="db"/>.</param>
+    /// <param name="apply">Called with the loaded claim on each attempt. It may add other entities to <paramref name="db"/>.
+    /// It should read the clock itself, so a retried attempt (which commits later) gets a fresh timestamp.</param>
     /// <param name="loaded">A claim the caller already loaded (tracked by <paramref name="db"/>) to use for the first attempt.</param>
     public static async Task<Claim> ExecuteAsync(ClaimsDbContext db, Guid claimId, Action<Claim> apply,
         Claim? loaded = null, CancellationToken ct = default)

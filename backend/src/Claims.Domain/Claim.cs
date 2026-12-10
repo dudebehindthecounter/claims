@@ -8,6 +8,10 @@ public class Claim
     private readonly List<InformationRequest> _informationRequests = [];
     private readonly List<IDomainEvent> _domainEvents = [];
 
+    /// <summary>Hex characters of the id used in the reference: 12 = 48 bits, so collisions are negligible at insurer
+    /// volumes (about a 1 in 560 chance of any collision at 10^6 claims); a unique index rejects the rare one. A per-market sequence is future work.</summary>
+    public const int ReferenceHexLength = 12;
+
     private Claim() { }
 
     public Guid Id { get; private set; }
@@ -23,6 +27,8 @@ public class Claim
     public Guid? AssignedOfficerId { get; private set; }
     public long ClaimedAmountMinor { get; private set; }
     public long ReserveAmountMinor { get; private set; }
+    /// <summary>True once an officer has set the reserve (even to 0); triage then never replaces it.</summary>
+    public bool ReserveSetByOfficer { get; private set; }
     public long? SettledAmountMinor { get; private set; }
     public string? DecisionNotes { get; private set; }
     public DateTimeOffset SubmittedAt { get; private set; }
@@ -55,7 +61,7 @@ public class Claim
         var claim = new Claim
         {
             Id = id,
-            Reference = "CLM-" + id.ToString("N")[..8].ToUpperInvariant(),
+            Reference = "CLM-" + id.ToString("N")[..ReferenceHexLength].ToUpperInvariant(),
             ClaimantId = input.ClaimantId,
             Type = input.Type,
             Market = input.Market,
@@ -78,7 +84,7 @@ public class Claim
     {
         if (Priority != ClaimPriority.Unassessed || !IsOpen) return;
         Priority = priority;
-        if (ReserveAmountMinor == 0) ReserveAmountMinor = initialReserveMinor;
+        if (!ReserveSetByOfficer) ReserveAmountMinor = initialReserveMinor;
         Touch(now, new ClaimTriaged(Id, now, Priority, ReserveAmountMinor));
     }
 
@@ -88,7 +94,7 @@ public class Claim
             throw new InvalidClaimTransitionException("Only an unassigned, submitted claim can be picked up.");
         AssignedOfficerId = officerId;
         Status = ClaimStatus.UnderReview;
-        Touch(now, new ClaimAssigned(Id, now, officerId));
+        Touch(now, new ClaimAssigned(Id, now, officerId, ClaimantId, Reference));
     }
 
     public InformationRequest RequestInformation(Guid officerId, string question, DateTimeOffset now)
@@ -100,7 +106,7 @@ public class Claim
         var request = new InformationRequest(Id, question.Trim(), officerId, now);
         _informationRequests.Add(request);
         Status = ClaimStatus.InformationRequested;
-        Touch(now, new InformationRequested(Id, now, request.Id, ClaimantId, request.Question));
+        Touch(now, new InformationRequested(Id, now, request.Id, ClaimantId, Reference, request.Question));
         return request;
     }
 
@@ -114,7 +120,7 @@ public class Claim
         if (string.IsNullOrWhiteSpace(response)) throw new ClaimValidationException("Response is required.");
         request.Respond(response.Trim(), now);
         if (_informationRequests.All(r => !r.IsOpen)) Status = ClaimStatus.UnderReview;
-        Touch(now, new InformationProvided(Id, now, request.Id, request.RequestedBy));
+        Touch(now, new InformationProvided(Id, now, request.Id, request.RequestedBy, Reference));
     }
 
     public void AdjustReserve(Guid officerId, long reserveMinor, DateTimeOffset now)
@@ -124,6 +130,7 @@ public class Claim
         if (reserveMinor < 0) throw new ClaimValidationException("Reserve must not be negative.");
         var old = ReserveAmountMinor;
         ReserveAmountMinor = reserveMinor;
+        ReserveSetByOfficer = true;
         Touch(now, new ReserveAdjusted(Id, now, old, reserveMinor));
     }
 
@@ -138,7 +145,7 @@ public class Claim
         DecisionNotes = notes;
         Status = ClaimStatus.Settled;
         Close(now);
-        Touch(now, new ClaimSettled(Id, now, ClaimantId, amountMinor));
+        Touch(now, new ClaimSettled(Id, now, ClaimantId, Reference, amountMinor));
     }
 
     public void Reject(Guid officerId, string reason, DateTimeOffset now)
@@ -150,13 +157,13 @@ public class Claim
         DecisionNotes = reason.Trim();
         Status = ClaimStatus.Rejected;
         Close(now);
-        Touch(now, new ClaimRejected(Id, now, ClaimantId, DecisionNotes));
+        Touch(now, new ClaimRejected(Id, now, ClaimantId, Reference, DecisionNotes));
     }
 
     public void RecordDocument(Guid uploadedBy, Guid documentId, string fileName, DateTimeOffset now)
     {
         if (!IsOpen) throw new InvalidClaimTransitionException("Documents cannot be added to a closed claim.");
-        Touch(now, new DocumentUploaded(Id, now, documentId, fileName));
+        Touch(now, new DocumentUploaded(Id, now, documentId, fileName, uploadedBy));
     }
 
     public void ClearDomainEvents() => _domainEvents.Clear();

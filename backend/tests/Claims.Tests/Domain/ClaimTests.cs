@@ -27,7 +27,7 @@ public class ClaimTests
         Assert.Equal(ClaimPriority.Unassessed, c.Priority);
         Assert.Single(c.DomainEvents);
         Assert.IsType<ClaimSubmitted>(c.DomainEvents[0]);
-        Assert.Equal("CLM-" + c.Id.ToString("N")[..8].ToUpperInvariant(), c.Reference);
+        Assert.Equal("CLM-" + c.Id.ToString("N")[..12].ToUpperInvariant(), c.Reference);
         Assert.True(c.IsOpen);
     }
 
@@ -80,6 +80,18 @@ public class ClaimTests
         c.AdjustReserve(Officer, 100_000, Now);
         c.ApplyTriage(ClaimPriority.Normal, 250_000, Now);
         Assert.Equal(100_000, c.ReserveAmountMinor);
+    }
+
+    [Fact]
+    public void ApplyTriage_keeps_officer_set_zero_reserve()
+    {
+        var c = UnderReview();
+        c.AdjustReserve(Officer, 0, Now);
+        c.ApplyTriage(ClaimPriority.High, 250_000, Now);
+        Assert.Equal(0, c.ReserveAmountMinor);
+        Assert.Equal(ClaimPriority.High, c.Priority);
+        Assert.Equal(ClaimStatus.UnderReview, c.Status);
+        Assert.Equal(0, Assert.IsType<ClaimTriaged>(c.DomainEvents[^1]).ReserveMinor);
     }
 
     [Fact]
@@ -187,7 +199,7 @@ public class ClaimTests
             Assert.Equal("Triaged as High priority, reserve £12,000.00",
                 new ClaimTriaged(id, Now, ClaimPriority.High, 1_200_000).Summary);
             Assert.Equal("Reserve adjusted from £12,000.00 to £800.50", new ReserveAdjusted(id, Now, 1_200_000, 80_050).Summary);
-            Assert.Equal("Claim settled for £900.00", new ClaimSettled(id, Now, Claimant, 90_000).Summary);
+            Assert.Equal("Claim settled for £900.00", new ClaimSettled(id, Now, Claimant, "CLM-1", 90_000).Summary);
         }
         finally
         {
@@ -230,5 +242,28 @@ public class ClaimTests
         v = r.Version;
         c = r;
         Step(() => r.Reject(Officer, "No cover", later));
+    }
+
+    [Fact]
+    public void Notifiable_events_carry_reference_and_recipients()
+    {
+        var c = UnderReview();
+        var assigned = Assert.IsType<ClaimAssigned>(c.DomainEvents[^1]);
+        Assert.Equal((Officer, Claimant, c.Reference), (assigned.OfficerId, assigned.ClaimantId, assigned.Reference));
+        var request = c.RequestInformation(Officer, "Photos?", Now);
+        Assert.Equal(c.Reference, Assert.IsType<InformationRequested>(c.DomainEvents[^1]).Reference);
+        c.ProvideInformation(Claimant, request.Id, "Attached", Now);
+        var provided = Assert.IsType<InformationProvided>(c.DomainEvents[^1]);
+        Assert.Equal((Officer, c.Reference), (provided.OfficerId, provided.Reference));
+        c.Reject(Officer, "Not covered", Now);
+        Assert.Equal(c.Reference, Assert.IsType<ClaimRejected>(c.DomainEvents[^1]).Reference);
+    }
+
+    [Fact]
+    public void RecordDocument_event_records_the_uploader()
+    {
+        var c = NewMotor();
+        c.RecordDocument(Claimant, Guid.NewGuid(), "a.pdf", Now);
+        Assert.Equal(Claimant, Assert.IsType<DocumentUploaded>(c.DomainEvents[^1]).UploadedBy);
     }
 }

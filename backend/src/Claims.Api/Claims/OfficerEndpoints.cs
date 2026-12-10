@@ -1,7 +1,6 @@
 using Claims.Api.Auth;
 using Claims.Api.Infrastructure.Persistence;
 using Claims.Domain;
-using Microsoft.EntityFrameworkCore;
 
 namespace Claims.Api.Claims;
 
@@ -56,8 +55,8 @@ public static class OfficerEndpoints
     private static async Task<ClaimDetailDto> RunAsync(Guid id, CurrentUser user, ClaimsDbContext db, TimeProvider time,
         Action<Claim, DateTimeOffset> action)
     {
-        var now = time.GetUtcNow();
-        await ClaimCommand.ExecuteAsync(db, id, c => action(c, now));
-        return await ClaimQueries.GetDetailAsync(db, id, user, now);
+        // The clock is read inside the lambda so a retried attempt is stamped with its own (later) time.
+        await ClaimCommand.ExecuteAsync(db, id, c => action(c, time.GetUtcNow()));
+        return await ClaimQueries.GetDetailAsync(db, id, user, time.GetUtcNow());
     }
 }

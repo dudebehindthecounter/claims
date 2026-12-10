@@ -64,4 +64,25 @@ public class ConcurrencyRetryTests
         Assert.Equal(ClaimStatus.UnderReview, detail.Summary.Status);
         Assert.Contains(detail.Timeline, t => t.Summary == "Document uploaded: late.pdf");
     }
+
+    [Fact]
+    public async Task Retried_command_takes_a_fresh_timestamp()
+    {
+        using var f = new InterleavingFactory();
+        var created = await SubmitAsAliceAsync(f, 2500m);
+        await f.WaitForTriageAsync(created.Summary.Id);
+        var olivia = await f.ClientForAsync("olivia@officer.demo");
+        f.Interceptor.ArmOnce(id => f.InterleaveAsync(id,
+            c => c.RecordDocument(SeedData.AliceId, Guid.NewGuid(), "late.pdf", f.Clock.GetUtcNow())));
+
+        var response = await olivia.PostAsync($"/api/claims/{created.Summary.Id}/pickup", null);
+
+        Assert.True(f.Interceptor.Fired);
+        var detail = (await response.Content.ReadFromJsonAsync<ClaimDetailDto>(ClaimsApiFactory.Json))!;
+        var interleaved = Assert.Single(detail.Timeline, t => t.EventType == nameof(DocumentUploaded));
+        var assigned = Assert.Single(detail.Timeline, t => t.EventType == nameof(ClaimAssigned));
+        // The retry committed after the interleaved write, so its event must not be stamped earlier than it.
+        Assert.True(assigned.OccurredAt > interleaved.OccurredAt,
+            $"ClaimAssigned at {assigned.OccurredAt:O} precedes the earlier commit at {interleaved.OccurredAt:O}");
+    }
 }

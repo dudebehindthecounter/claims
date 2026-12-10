@@ -39,6 +39,8 @@ public class ClaimsDbContext(DbContextOptions<ClaimsDbContext> options) : DbCont
             b.Ignore(c => c.IsOpen);
             b.HasIndex(c => new { c.Status, c.AssignedOfficerId });
             b.HasIndex(c => c.ClaimantId);
+            // Customer-facing identifier: a (vanishingly rare) generator collision fails the save instead of duplicating.
+            b.HasIndex(c => c.Reference).IsUnique();
         });
 
         modelBuilder.Entity<InformationRequest>(b =>

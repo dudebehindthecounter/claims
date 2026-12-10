@@ -6,7 +6,12 @@ namespace Claims.Api.Infrastructure.Messaging;
 /// <summary>
 /// Relays unpublished outbox rows to the transport, oldest first. A row is marked published only after the transport
 /// accepted it (at-least-once; consumers are idempotent). On failure the row stays unpublished, its Attempts count
-/// goes up and the batch stops, so a later event for the same claim never overtakes an earlier one.
+/// goes up and the batch stops, so a later event for the same claim never overtakes an earlier one. The stop is global:
+/// one persistently failing row holds back every claim's events (ADR 11 known limitation; per-claim blocking and parking
+/// are future work). Order is OccurredAt, then Id. Commands stamp each attempt with a fresh time and a stale attempt loses
+/// the Version check, so (given a non-decreasing clock) OccurredAt follows
+/// commit order per claim; the Id tiebreaker (random) only orders events with identical timestamps, which is deterministic
+/// per row set but not causal. An insertion-sequence column is the future fix.
 /// </summary>
 public sealed class OutboxDispatcherService(
     IServiceScopeFactory scopes,

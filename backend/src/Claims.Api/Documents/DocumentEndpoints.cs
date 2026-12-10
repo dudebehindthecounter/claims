@@ -3,7 +3,6 @@ using Claims.Api.Claims;
 using Claims.Api.Infrastructure.Documents;
 using Claims.Api.Infrastructure.Persistence;
 using Claims.Domain;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,7 +34,6 @@ public static class DocumentEndpoints
                 if (claim is null || (!user.IsOfficer && claim.ClaimantId != user.Id)) throw new NotFoundException("Claim not found.");
 
                 var contentType = await ValidateAsync(file, maxBytes, ct);
-                var now = time.GetUtcNow();
                 var documentId = Guid.NewGuid();
                 var fileName = Path.GetFileName(file!.FileName);
                 if (fileName.Length > MaxFileNameLength) fileName = fileName[..MaxFileNameLength];
@@ -44,9 +42,12 @@ public static class DocumentEndpoints
                 await using (var stream = file.OpenReadStream()) key = await storage.SaveAsync(stream, ct);
                 try
                 {
-                    // On a retry the tracker is cleared, so the document row is added again with the reloaded claim.
+                    // On a retry the tracker is cleared, so the document row is added again with the reloaded claim,
+                    // and the clock is read again so the retried attempt is stamped with its own time.
+                    var now = default(DateTimeOffset);
                     await ClaimCommand.ExecuteAsync(db, id, c =>
                     {
+                        now = time.GetUtcNow();
                         c.RecordDocument(user.Id, documentId, fileName, now);
                         db.Documents.Add(new ClaimDocument
                         {
