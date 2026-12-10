@@ -27,6 +27,8 @@
     - It is a managed service on Azure.
 
     The trade-off: no long-retention replay, and the code is tied to the broker. This is contained behind `IMessageTransport`, so a Kafka transport is a single new class.
+14. **Single tenant: one insurer.** The brief describes a centralised platform for one regional insurer, so there is no tenant boundary: no `TenantId`, no per-tenant query filters, and claim references are unique across the whole system. **Market** is a field on each claim used for filtering and liability breakdowns. It is not an isolation boundary, and every officer can work every market (Assumption 3). The only data isolation is per claimant: a claimant sees only their own claims, documents and notifications (ADR 13).
+    - *Revisit when:* the platform is offered to several unrelated insurers. That would need a `TenantId` on `Claim`, `User`, `Document` and `Notification`, the tenant taken from the token, EF global query filters, references unique per tenant, and the tenant carried on outbox messages. Restricting officers to their own markets is a different need: it is a permission rule (a market claim on the officer, checked in the queue query and in pickup), not tenancy.
 
 
 ## Decision records
@@ -147,7 +149,7 @@ Records the boundary test in the Architecture section above.
 
 Things found in review or knowingly left out, none blocking the demo:
 
-- Business gaps: no reassignment, no manager role, no multi-currency, no real identity provider (Assumptions 1 to 5).
+- Business gaps: no reassignment, no manager role, no multi-currency, no real identity provider (Assumptions 1 to 5); single tenant, with no restriction of officers to markets (Assumption 14).
 - Domain: submit does not validate that enum values are defined (the JSON layer already rejects unknown strings and integers); the incident-date check uses the UTC date.
 - API: the JWT 401 challenge has an empty body; login email match is case-sensitive; `CurrentUser` would throw (500) on an unauthenticated route; queue filters, paging and invalid `assigned` have thin test coverage; the OpenAPI document does not list 400 on the queue; the OpenAPI document and Scalar UI are exposed unconditionally (gate behind `IsDevelopment()` in production).
 - Documents: request-size attributes may be a no-op for minimal APIs (our own 400 fires first, the framework default still bounds the body); a partial file can remain if the copy fails mid-way; the form is buffered before the ownership check; no `nosniff` header; files are on local disk with no virus scan.
