@@ -1,0 +1,181 @@
+using Claims.Domain;
+
+namespace Claims.Tests.Domain;
+
+public class ClaimTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 10, 10, 0, 0, TimeSpan.Zero);
+    private static readonly Guid Claimant = Guid.NewGuid();
+    private static readonly Guid Officer = Guid.NewGuid();
+
+    private static Claim NewMotor(long claimedMinor = 250_000, bool thirdParty = false) =>
+        Claim.Submit(new NewClaim(Claimant, ClaimType.Motor, Market.UK, "POL-1", new DateOnly(2026, 12, 1),
+            "Rear-ended at lights", claimedMinor, new MotorDetails("AB12 CDE", thirdParty), null), Now);
+
+    private static Claim UnderReview()
+    {
+        var c = NewMotor();
+        c.PickUp(Officer, Now);
+        return c;
+    }
+
+    [Fact]
+    public void Submit_valid_motor_claim_is_Submitted_and_Unassessed_with_one_event()
+    {
+        var c = NewMotor();
+        Assert.Equal(ClaimStatus.Submitted, c.Status);
+        Assert.Equal(ClaimPriority.Unassessed, c.Priority);
+        Assert.Single(c.DomainEvents);
+        Assert.IsType<ClaimSubmitted>(c.DomainEvents[0]);
+        Assert.Equal("CLM-" + c.Id.ToString("N")[..8].ToUpperInvariant(), c.Reference);
+        Assert.True(c.IsOpen);
+    }
+
+    [Fact]
+    public void Submit_rejects_future_incident_date() =>
+        Assert.Throws<ClaimValidationException>(() => Claim.Submit(new NewClaim(Claimant, ClaimType.Motor, Market.UK,
+            "POL-1", new DateOnly(2026, 12, 11), "x", 100, new MotorDetails("A", false), null), Now));
+
+    [Fact]
+    public void Submit_rejects_zero_amount() =>
+        Assert.Throws<ClaimValidationException>(() => NewMotor(0));
+
+    [Fact]
+    public void Submit_rejects_motor_without_motor_details() =>
+        Assert.Throws<ClaimValidationException>(() => Claim.Submit(new NewClaim(Claimant, ClaimType.Motor, Market.UK,
+            "POL-1", new DateOnly(2026, 12, 1), "x", 100, null, null), Now));
+
+    [Fact]
+    public void Triage_sets_High_for_third_party_and_reserve_equal_to_claimed()
+    {
+        Assert.Equal((ClaimPriority.High, 250_000L), TriagePolicy.Assess(NewMotor(250_000, thirdParty: true)));
+        Assert.Equal(ClaimPriority.Normal, TriagePolicy.Assess(NewMotor(999_999)).Priority);
+        Assert.Equal(ClaimPriority.High, TriagePolicy.Assess(NewMotor(1_000_000)).Priority);
+    }
+
+    [Fact]
+    public void ApplyTriage_twice_is_noop_second_time()
+    {
+        var c = NewMotor();
+        c.ApplyTriage(ClaimPriority.Normal, 250_000, Now);
+        c.ApplyTriage(ClaimPriority.High, 1, Now);
+        Assert.Equal(2, c.DomainEvents.Count);
+        Assert.Equal(ClaimPriority.Normal, c.Priority);
+        Assert.Equal(250_000, c.ReserveAmountMinor);
+    }
+
+    [Fact]
+    public void ApplyTriage_after_pickup_keeps_UnderReview()
+    {
+        var c = UnderReview();
+        c.ApplyTriage(ClaimPriority.Normal, 250_000, Now);
+        Assert.Equal(ClaimStatus.UnderReview, c.Status);
+        Assert.Equal(ClaimPriority.Normal, c.Priority);
+    }
+
+    [Fact]
+    public void ApplyTriage_does_not_overwrite_officer_reserve()
+    {
+        var c = UnderReview();
+        c.AdjustReserve(Officer, 100_000, Now);
+        c.ApplyTriage(ClaimPriority.Normal, 250_000, Now);
+        Assert.Equal(100_000, c.ReserveAmountMinor);
+    }
+
+    [Fact]
+    public void ApplyTriage_on_closed_claim_is_noop()
+    {
+        var c = UnderReview();
+        c.Reject(Officer, "Not covered", Now);
+        var events = c.DomainEvents.Count;
+        c.ApplyTriage(ClaimPriority.Normal, 250_000, Now);
+        Assert.Equal(events, c.DomainEvents.Count);
+        Assert.Equal(ClaimPriority.Unassessed, c.Priority);
+    }
+
+    [Fact]
+    public void PickUp_twice_throws_InvalidClaimTransition()
+    {
+        var c = UnderReview();
+        Assert.Throws<InvalidClaimTransitionException>(() => c.PickUp(Guid.NewGuid(), Now));
+    }
+
+    [Fact]
+    public void Settle_by_non_assigned_officer_throws()
+    {
+        var c = UnderReview();
+        Assert.Throws<InvalidClaimTransitionException>(() => c.Settle(Guid.NewGuid(), 100, null, Now));
+    }
+
+    [Fact]
+    public void Settle_above_claimed_amount_throws_validation()
+    {
+        var c = UnderReview();
+        Assert.Throws<ClaimValidationException>(() => c.Settle(Officer, 250_001, null, Now));
+    }
+
+    [Fact]
+    public void Settle_sets_reserve_zero_and_closes()
+    {
+        var c = UnderReview();
+        c.ApplyTriage(ClaimPriority.Normal, 250_000, Now);
+        c.Settle(Officer, 200_000, "ok", Now);
+        Assert.Equal(ClaimStatus.Settled, c.Status);
+        Assert.Equal(200_000, c.SettledAmountMinor);
+        Assert.Equal(0, c.ReserveAmountMinor);
+        Assert.Equal(Now, c.ClosedAt);
+        Assert.False(c.IsOpen);
+    }
+
+    [Fact]
+    public void RequestInformation_then_ProvideInformation_returns_to_UnderReview()
+    {
+        var c = UnderReview();
+        var r = c.RequestInformation(Officer, "Photos?", Now);
+        Assert.Equal(ClaimStatus.InformationRequested, c.Status);
+        Assert.True(r.IsOpen);
+        c.ProvideInformation(Claimant, r.Id, "Attached", Now);
+        Assert.Equal(ClaimStatus.UnderReview, c.Status);
+        Assert.False(r.IsOpen);
+    }
+
+    [Fact]
+    public void ProvideInformation_by_other_claimant_throws()
+    {
+        var c = UnderReview();
+        var r = c.RequestInformation(Officer, "Photos?", Now);
+        Assert.Throws<NotFoundException>(() => c.ProvideInformation(Guid.NewGuid(), r.Id, "x", Now));
+    }
+
+    [Fact]
+    public void Reject_requires_reason()
+    {
+        var c = UnderReview();
+        Assert.Throws<ClaimValidationException>(() => c.Reject(Officer, "  ", Now));
+    }
+
+    [Fact]
+    public void Every_mutation_increments_Version()
+    {
+        var c = NewMotor();
+        var later = Now.AddMinutes(5);
+        var v = c.Version;
+        void Step(Action a)
+        {
+            var events = c.DomainEvents.Count;
+            a();
+            Assert.Equal(v + 1, c.Version);
+            Assert.Equal(events + 1, c.DomainEvents.Count);
+            Assert.Equal(later, c.UpdatedAt);
+            v = c.Version;
+        }
+        Step(() => c.ApplyTriage(ClaimPriority.Normal, 250_000, later));
+        Step(() => c.PickUp(Officer, later));
+        InformationRequest? req = null;
+        Step(() => req = c.RequestInformation(Officer, "Q", later));
+        Step(() => c.ProvideInformation(Claimant, req!.Id, "A", later));
+        Step(() => c.AdjustReserve(Officer, 5, later));
+        Step(() => c.RecordDocument(Claimant, Guid.NewGuid(), "a.pdf", later));
+        Step(() => c.Settle(Officer, 100, null, later));
+    }
+}
