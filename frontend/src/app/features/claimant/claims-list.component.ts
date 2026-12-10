@@ -1,4 +1,5 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
+import { GbpPipe } from '../../shared/gbp.pipe';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,7 +11,7 @@ import { StatusChipComponent } from '../../shared/status-chip.component';
 
 @Component({
   selector: 'app-claims-list',
-  imports: [RouterLink, MatButtonModule, MatTableModule, StatusChipComponent, CurrencyPipe, DatePipe],
+  imports: [RouterLink, MatButtonModule, MatTableModule, StatusChipComponent, GbpPipe, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="head">
@@ -43,7 +44,7 @@ import { StatusChipComponent } from '../../shared/status-chip.component';
           </ng-container>
           <ng-container matColumnDef="claimedAmount">
             <th mat-header-cell *matHeaderCellDef>Claimed</th>
-            <td mat-cell *matCellDef="let c">{{ c.claimedAmount | currency }}</td>
+            <td mat-cell *matCellDef="let c">{{ c.claimedAmount | gbp }}</td>
           </ng-container>
           <ng-container matColumnDef="submittedAt">
             <th mat-header-cell *matHeaderCellDef>Submitted</th>

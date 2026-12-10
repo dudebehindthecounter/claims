@@ -1,4 +1,5 @@
-import { CurrencyPipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
+import { GbpPipe } from '../../shared/gbp.pipe';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -18,7 +19,7 @@ import { TimelineComponent } from '../../shared/timeline.component';
 @Component({
   selector: 'app-officer-claim-detail',
   imports: [
-    RouterLink, CurrencyPipe, DecimalPipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule,
+    RouterLink, GbpPipe, DecimalPipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule,
     MatInputModule, StatusChipComponent, TimelineComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -39,10 +40,10 @@ import { TimelineComponent } from '../../shared/timeline.component';
           <dt>Type</dt><dd>{{ c.summary.type }} ({{ c.summary.market }})</dd>
           <dt>Policy number</dt><dd>{{ c.policyNumber }}</dd>
           <dt>Incident date</dt><dd>{{ c.incidentDate }}</dd>
-          <dt>Claimed amount</dt><dd>{{ c.summary.claimedAmount | currency: 'GBP' : 'symbol' : '1.2-2' : 'en-GB' }}</dd>
-          <dt>Reserve</dt><dd>{{ c.summary.reserve | currency: 'GBP' : 'symbol' : '1.2-2' : 'en-GB' }}</dd>
+          <dt>Claimed amount</dt><dd>{{ c.summary.claimedAmount | gbp }}</dd>
+          <dt>Reserve</dt><dd>{{ c.summary.reserve | gbp }}</dd>
           @if (c.settledAmount !== null) {
-            <dt>Settled amount</dt><dd>{{ c.settledAmount | currency: 'GBP' : 'symbol' : '1.2-2' : 'en-GB' }}</dd>
+            <dt>Settled amount</dt><dd>{{ c.settledAmount | gbp }}</dd>
           }
           @if (c.decisionNotes) { <dt>Decision notes</dt><dd>{{ c.decisionNotes }}</dd> }
           <dt>Description</dt><dd>{{ c.description }}</dd>

@@ -1,4 +1,5 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
+import { GbpPipe } from '../../shared/gbp.pipe';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -16,7 +17,7 @@ type Tab = 'unassigned' | 'me';
 @Component({
   selector: 'app-queue',
   imports: [
-    CurrencyPipe, DatePipe, RouterLink, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule,
+    GbpPipe, DatePipe, RouterLink, MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatSelectModule,
     StatusChipComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -68,7 +69,7 @@ type Tab = 'unassigned' | 'me';
             <td>{{ c.market }}</td>
             <td><app-status-chip [status]="c.status" /></td>
             <td>{{ c.priority }}</td>
-            <td>{{ c.claimedAmount | currency: 'GBP' : 'symbol' : '1.2-2' : 'en-GB' }}</td>
+            <td>{{ c.claimedAmount | gbp }}</td>
             <td>{{ c.submittedAt | date: 'mediumDate' }}</td>
             <td>{{ c.ageDays }}d</td>
             <td>

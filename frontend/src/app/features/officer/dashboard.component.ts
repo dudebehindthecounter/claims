@@ -1,15 +1,17 @@
-import { CurrencyPipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
+import { GbpPipe } from '../../shared/gbp.pipe';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { LiabilitySummary, MyWorkload, TeamWorkload } from '../../core/api/api-types';
 import { ReportingApiService } from '../../core/api/reporting-api.service';
+import { STATUS_LABELS } from '../../shared/status-chip.component';
 import { problemMessage } from '../../shared/problem';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CurrencyPipe, DecimalPipe, RouterLink, MatButtonModule, MatCardModule],
+  imports: [GbpPipe, DecimalPipe, RouterLink, MatButtonModule, MatCardModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a mat-button routerLink="..">&larr; Queue</a>
@@ -45,18 +47,18 @@ import { problemMessage } from '../../shared/problem';
     <h2>Liability</h2>
     @if (liability(); as l) {
       <p class="total" data-testid="outstanding-reserve">
-        Outstanding reserve: {{ l.outstandingReserve | currency: 'GBP' : 'symbol' : '1.2-2' : 'en-GB' }}
+        Outstanding reserve: {{ l.outstandingReserve | gbp }}
         across {{ l.openClaims }} open claims
-        (claimed {{ l.outstandingClaimed | currency: 'GBP' : 'symbol' : '1.2-2' : 'en-GB' }})
+        (claimed {{ l.outstandingClaimed | gbp }})
       </p>
-      <p>Settled in last 30 days: {{ l.settledLast30Days }} ({{ l.settledAmountLast30Days | currency: 'GBP' : 'symbol' : '1.2-2' : 'en-GB' }})</p>
+      <p>Settled in last 30 days: {{ l.settledLast30Days }} ({{ l.settledAmountLast30Days | gbp }})</p>
       <div class="cards">
         @for (g of groups(l); track g.title) {
           <table [attr.aria-label]="g.title">
             <thead><tr><th>{{ g.title }}</th><th>Open</th><th>Reserve</th></tr></thead>
             <tbody>
               @for (r of g.rows; track r.key) {
-                <tr><td>{{ r.key }}</td><td>{{ r.openClaims }}</td><td>{{ r.outstandingReserve | currency: 'GBP' : 'symbol' : '1.2-2' : 'en-GB' }}</td></tr>
+                <tr><td>{{ g.title === 'By status' ? statusLabel(r.key) : r.key }}</td><td>{{ r.openClaims }}</td><td>{{ r.outstandingReserve | gbp }}</td></tr>
               }
             </tbody>
           </table>
@@ -85,6 +87,10 @@ export class DashboardComponent {
     this.api.myWorkload().subscribe({ next: (v) => this.mine.set(v), error: fail });
     this.api.teamWorkload().subscribe({ next: (v) => this.team.set(v), error: fail });
     this.api.liability().subscribe({ next: (v) => this.liability.set(v), error: fail });
+  }
+
+  protected statusLabel(key: string): string {
+    return (STATUS_LABELS as Record<string, string>)[key] ?? key;
   }
 
   protected groups(l: LiabilitySummary) {

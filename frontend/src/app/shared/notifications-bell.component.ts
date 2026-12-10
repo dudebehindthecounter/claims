@@ -13,7 +13,7 @@ import { NotificationsService } from '../core/api/notifications.service';
   imports: [DatePipe, MatButtonModule, MatIconModule, MatMenuModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="'Notifications: ' + svc.unread().length + ' unread'">
+    <button mat-icon-button type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="'Notifications, ' + svc.unread().length + ' unread'">
       <mat-icon>notifications</mat-icon>
       <span class="count" data-testid="unread-count">{{ svc.unread().length }}</span>
     </button>
@@ -28,7 +28,9 @@ import { NotificationsService } from '../core/api/notifications.service';
     </mat-menu>
   `,
   styles: `
-    .count { font-size: 12px; font-weight: 600; margin-left: 2px; }
+    .count { position: absolute; top: 4px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #b71c1c; color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
+    :host { display: inline-block; margin-right: 16px; }
+    button { position: relative; }
     .empty { display: block; padding: 8px 16px; }
     .msg { white-space: normal; }
   `,

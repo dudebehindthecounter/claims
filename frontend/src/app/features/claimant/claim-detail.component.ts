@@ -1,4 +1,5 @@
-import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { GbpPipe } from '../../shared/gbp.pipe';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -22,7 +23,7 @@ const ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
 @Component({
   selector: 'app-claim-detail',
   imports: [
-    RouterLink, CurrencyPipe, DatePipe, DecimalPipe, MatButtonModule, MatFormFieldModule, MatInputModule,
+    RouterLink, GbpPipe, DatePipe, DecimalPipe, MatButtonModule, MatFormFieldModule, MatInputModule,
     MatProgressBarModule, StatusChipComponent, TimelineComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,9 +56,9 @@ const ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
           <dt>Type</dt><dd>{{ c.summary.type }} ({{ c.summary.market }})</dd>
           <dt>Policy number</dt><dd>{{ c.policyNumber }}</dd>
           <dt>Incident date</dt><dd>{{ c.incidentDate }}</dd>
-          <dt>Claimed amount</dt><dd>{{ c.summary.claimedAmount | currency }}</dd>
+          <dt>Claimed amount</dt><dd>{{ c.summary.claimedAmount | gbp }}</dd>
           @if (c.settledAmount !== null) {
-            <dt>Settled amount</dt><dd>{{ c.settledAmount | currency }}</dd>
+            <dt>Settled amount</dt><dd>{{ c.settledAmount | gbp }}</dd>
           }
           @if (c.decisionNotes) {
             <dt>Decision notes</dt><dd>{{ c.decisionNotes }}</dd>

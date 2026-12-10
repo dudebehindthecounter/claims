@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { MatChipsModule } from '@angular/material/chips';
 import { ClaimStatus } from '../core/api/api-types';
 
-const LABELS: Record<ClaimStatus, string> = {
+export const STATUS_LABELS: Record<ClaimStatus, string> = {
   Submitted: 'Submitted',
   UnderReview: 'Under review',
   InformationRequested: 'Information requested',
@@ -23,5 +23,5 @@ const LABELS: Record<ClaimStatus, string> = {
 })
 export class StatusChipComponent {
   readonly status = input.required<ClaimStatus>();
-  protected readonly label = computed(() => LABELS[this.status()] ?? this.status());
+  protected readonly label = computed(() => STATUS_LABELS[this.status()] ?? this.status());
 }
