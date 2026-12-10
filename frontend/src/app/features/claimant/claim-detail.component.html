@@ -1,0 +1,165 @@
+<div class="page">
+  @if (claim(); as c) {
+    <app-page-header
+      [title]="c.summary.reference"
+      [breadcrumb]="[{ label: 'My claims', link: '/claimant' }, { label: c.summary.reference }]"
+      [subtitle]="'Submitted ' + (c.summary.submittedAt | date: 'd MMM y') + ' · ' + (c.summary.ageDays | age)"
+    >
+      <app-status-chip meta [status]="c.summary.status" />
+      <app-priority-badge meta [priority]="c.summary.priority" [pendingLabel]="assessing() ? 'Assessing…' : 'Not yet assessed'" />
+    </app-page-header>
+  } @else {
+    <app-page-header title="Claim details" [breadcrumb]="[{ label: 'My claims', link: '/claimant' }, { label: 'Claim details' }]" />
+  }
+
+  @if (error()) {
+    <p role="alert" class="alert"><mat-icon aria-hidden="true">error_outline</mat-icon><span>{{ error() }}</span></p>
+  }
+
+  @if (claim(); as c) {
+    @if (assessing()) {
+      <div class="banner" role="status">
+        <mat-icon aria-hidden="true">hourglass_top</mat-icon>
+        <div class="banner-text">
+          <strong>Assessing your claim…</strong>
+          <span>We're checking the details now. This page updates on its own.</span>
+          <mat-progress-bar mode="indeterminate" aria-label="Assessing your claim" />
+        </div>
+      </div>
+    } @else if (c.summary.priority === 'Unassessed' && !error()) {
+      <p class="alert warning" role="status"><mat-icon aria-hidden="true">schedule</mat-icon><span>Assessment is taking longer than expected. Check back shortly.</span></p>
+    }
+
+    <div class="detail-grid">
+      <div class="main">
+        @if (c.summary.status === 'Settled' || c.summary.status === 'Rejected') {
+          <div class="alert" [class.success]="c.summary.status === 'Settled'">
+            <mat-icon aria-hidden="true">{{ c.summary.status === 'Settled' ? 'check_circle' : 'cancel' }}</mat-icon>
+            <div>
+              <strong>{{ c.summary.status === 'Settled' ? 'Your claim has been settled' : 'Your claim was not accepted' }}</strong>
+              @if (c.decisionNotes) { <div class="notes">{{ c.decisionNotes }}</div> }
+            </div>
+          </div>
+        }
+
+        <section class="card" aria-labelledby="summary-h">
+          <div class="card-head"><h2 id="summary-h">Summary</h2></div>
+          <div class="card-body">
+            <dl class="facts">
+              <div><dt>Claim type</dt><dd><span class="type-cell"><mat-icon aria-hidden="true">{{ typeIcon(c.summary.type) }}</mat-icon>{{ c.summary.type }}</span></dd></div>
+              <div><dt>Market</dt><dd>{{ c.summary.market }}</dd></div>
+              <div><dt>Policy number</dt><dd class="mono">{{ c.policyNumber }}</dd></div>
+              <div><dt>Incident date</dt><dd>{{ c.incidentDate | date: 'd MMM y' : 'UTC' }}</dd></div>
+              @if (c.motor; as m) {
+                <div><dt>Vehicle</dt><dd class="mono">{{ m.vehicleRegistration }}</dd></div>
+                <div><dt>Other party involved</dt><dd>{{ m.thirdPartyInvolved ? 'Yes' : 'No' }}</dd></div>
+              }
+              @if (c.property; as p) {
+                <div class="wide-2"><dt>Property</dt><dd>{{ p.propertyAddress }}</dd></div>
+                <div><dt>Damage type</dt><dd>{{ p.damageType }}</dd></div>
+              }
+              <div class="wide"><dt>Description</dt><dd>{{ c.description }}</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        @if (visibleRequests().length) {
+          <section class="card" aria-labelledby="req-h">
+            <div class="card-head"><h2 id="req-h">Information requests</h2></div>
+            <div class="card-body stack">
+              @for (r of visibleRequests(); track r.id) {
+                <div class="callout" [class.answered]="r.response !== null">
+                  <div class="q-head">
+                    <mat-icon aria-hidden="true">{{ r.response === null ? 'help_outline' : 'check_circle_outline' }}</mat-icon>
+                    <span class="who">Question from your claims officer</span>
+                    <time class="muted" [attr.datetime]="r.requestedAt" [title]="r.requestedAt | date: 'd MMM y, HH:mm'">{{ r.requestedAt | relativeTime }}</time>
+                  </div>
+                  <p class="question">{{ r.question }}</p>
+                  @if (r.response !== null) {
+                    <div class="answer"><span class="muted">Your reply{{ r.respondedAt ? ', ' + (r.respondedAt | relativeTime) : '' }}</span><p>{{ r.response }}</p></div>
+                  } @else {
+                    <mat-form-field appearance="outline">
+                      <mat-label>Your response</mat-label>
+                      <textarea matInput rows="3" [value]="draft(r.id)" (input)="setDraft(r.id, $event)"></textarea>
+                      <mat-hint>Your claims officer is notified when you reply</mat-hint>
+                    </mat-form-field>
+                    <div class="row-actions">
+                      <button mat-flat-button type="button" [disabled]="busy() || !draft(r.id).trim()" (click)="respond(r, draft(r.id))">
+                        <mat-icon>send</mat-icon>Send response
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+        }
+
+        <section class="card" aria-labelledby="docs-h">
+          <div class="card-head"><h2 id="docs-h">Documents</h2><span class="muted">{{ c.documents.length }} {{ c.documents.length === 1 ? 'file' : 'files' }}</span></div>
+          <div class="card-body stack">
+            @if (c.documents.length) {
+              <ul class="files">
+                @for (d of c.documents; track d.id) {
+                  <li>
+                    <span class="file-icon" aria-hidden="true"><mat-icon>{{ fileIcon(d) }}</mat-icon></span>
+                    <span class="file-text"><span class="file-name">{{ d.fileName }}</span>
+                      <span class="muted">{{ d.sizeBytes | fileSize }} · uploaded {{ d.uploadedAt | date: 'd MMM y' }}</span></span>
+                    <button mat-icon-button type="button" (click)="download($event, d)" [attr.aria-label]="'Download ' + d.fileName"><mat-icon>download</mat-icon></button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="muted none">No documents uploaded yet.</p>
+            }
+            @if (isOpen()) {
+              <label class="dropzone focus-ring" [class.over]="dragOver()" [class.disabled]="busy()"
+                     (dragover)="onDragOver($event)" (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
+                <input type="file" class="sr-only" accept=".pdf,.jpg,.jpeg,.png" (change)="upload($event)" [disabled]="busy()" />
+                <mat-icon aria-hidden="true">cloud_upload</mat-icon>
+                <span><strong class="link">Choose a file</strong> or drag it here</span>
+                <span class="muted">PDF, JPEG or PNG, up to 10 MB</span>
+              </label>
+            }
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="tl-h">
+          <div class="card-head"><h2 id="tl-h">Timeline</h2></div>
+          <div class="card-body"><app-timeline [entries]="c.timeline" /></div>
+        </section>
+      </div>
+
+      <aside class="aside" aria-label="Claim overview">
+        <div class="card">
+          <div class="card-head"><h2>Amounts</h2></div>
+          <div class="card-body">
+            <dl class="amounts">
+              <div class="lead"><dt>Claimed</dt><dd>{{ c.summary.claimedAmount | gbp }}</dd></div>
+              @if (c.settledAmount !== null) {
+                <div><dt>Settled</dt><dd>{{ c.settledAmount | gbp }}</dd></div>
+              }
+            </dl>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Your claims officer</h2></div>
+          <div class="card-body officer">
+            @if (c.summary.assignedOfficerName) {
+              <span class="avatar" aria-hidden="true">{{ officerInitials(c.summary.assignedOfficerName) }}</span>
+              <span><strong>{{ c.summary.assignedOfficerName }}</strong><br /><span class="muted">Handling your claim</span></span>
+            } @else {
+              <span class="avatar empty" aria-hidden="true"><mat-icon>person_outline</mat-icon></span>
+              <span><strong>Not yet assigned</strong><br /><span class="muted">An officer will pick up your claim shortly.</span></span>
+            }
+          </div>
+        </div>
+      </aside>
+    </div>
+  } @else if (!error()) {
+    <div class="detail-grid">
+      <div class="main"><div class="card"><app-skeleton [rows]="6" label="Loading the claim" class="card-body" /></div></div>
+      <div class="aside"><div class="card"><app-skeleton [rows]="3" class="card-body" /></div></div>
+    </div>
+  }
+</div>

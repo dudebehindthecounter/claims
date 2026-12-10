@@ -1,0 +1,143 @@
+<div class="page narrow">
+  <app-page-header
+    title="New claim"
+    subtitle="Tell us what happened. We assess every claim automatically as soon as you submit it."
+    [breadcrumb]="[{ label: 'My claims', link: '/claimant' }, { label: 'New claim' }]"
+  />
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <section class="card step" aria-labelledby="s1">
+      <div class="card-body">
+        <h2 id="s1" class="step-title"><span class="n" aria-hidden="true">1</span>What happened?</h2>
+        <div class="types" role="radiogroup" aria-labelledby="s1">
+          @for (t of types; track t.value) {
+            <label class="type focus-ring" [class.selected]="form.controls.type.value === t.value">
+              <input type="radio" class="sr-only" name="type" formControlName="type" [value]="t.value" />
+              <span class="icon" aria-hidden="true"><mat-icon>{{ t.icon }}</mat-icon></span>
+              <span class="text"><span class="title">{{ t.title }}</span><span class="hint">{{ t.hint }}</span></span>
+              <mat-icon class="check" aria-hidden="true">{{ form.controls.type.value === t.value ? 'radio_button_checked' : 'radio_button_unchecked' }}</mat-icon>
+            </label>
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="card step" aria-labelledby="s2">
+      <div class="card-body">
+        <h2 id="s2" class="step-title"><span class="n" aria-hidden="true">2</span>Policy and incident</h2>
+        <div class="form-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Market</mat-label>
+            <mat-select formControlName="market">
+              @for (m of markets; track m) {
+                <mat-option [value]="m">{{ m }}</mat-option>
+              }
+            </mat-select>
+            <mat-hint>Where your policy was issued</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Policy number</mat-label>
+            <input matInput formControlName="policyNumber" autocomplete="off" />
+            <mat-hint>Shown on your policy documents</mat-hint>
+            @if (form.controls.policyNumber.hasError('required')) {
+              <mat-error>Enter your policy number</mat-error>
+            } @else if (form.controls.policyNumber.hasError('maxlength')) {
+              <mat-error>Use 64 characters or fewer</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Incident date</mat-label>
+            <input matInput type="date" formControlName="incidentDate" [max]="today" />
+            <mat-hint>The day it happened</mat-hint>
+            @if (form.controls.incidentDate.hasError('future')) {
+              <mat-error>Incident date cannot be in the future</mat-error>
+            } @else if (form.controls.incidentDate.hasError('required')) {
+              <mat-error>Enter the incident date</mat-error>
+            }
+          </mat-form-field>
+        </div>
+      </div>
+    </section>
+
+    <section class="card step" aria-labelledby="s3">
+      <div class="card-body">
+        <h2 id="s3" class="step-title"><span class="n" aria-hidden="true">3</span>Details</h2>
+        <mat-form-field appearance="outline">
+          <mat-label>Description</mat-label>
+          <textarea matInput rows="4" formControlName="description"></textarea>
+          <mat-hint>What happened, where, and what was damaged</mat-hint>
+          <mat-hint align="end">{{ form.controls.description.value.length }} / 4000</mat-hint>
+          @if (form.controls.description.hasError('required')) {
+            <mat-error>Describe what happened</mat-error>
+          } @else if (form.controls.description.hasError('maxlength')) {
+            <mat-error>Use 4000 characters or fewer</mat-error>
+          }
+        </mat-form-field>
+
+        @if (form.controls.type.value === 'Motor') {
+          <div formGroupName="motor" class="form-grid">
+            <mat-form-field appearance="outline">
+              <mat-label>Vehicle registration</mat-label>
+              <input matInput formControlName="vehicleRegistration" autocomplete="off" />
+              <mat-hint>For example AB12 CDE</mat-hint>
+              <mat-error>Enter the vehicle registration</mat-error>
+            </mat-form-field>
+            <div class="check-field">
+              <mat-checkbox formControlName="thirdPartyInvolved">Another party was involved</mat-checkbox>
+            </div>
+          </div>
+        } @else {
+          <div formGroupName="property" class="form-grid">
+            <mat-form-field appearance="outline" class="span2">
+              <mat-label>Property address</mat-label>
+              <input matInput formControlName="propertyAddress" autocomplete="street-address" />
+              <mat-error>Enter the property address</mat-error>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Damage type</mat-label>
+              <mat-select formControlName="damageType">
+                @for (d of damageTypes; track d) {
+                  <mat-option [value]="d">{{ d }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="card step" aria-labelledby="s4">
+      <div class="card-body">
+        <h2 id="s4" class="step-title"><span class="n" aria-hidden="true">4</span>Amount</h2>
+        <mat-form-field appearance="outline" class="amount">
+          <mat-label>Claimed amount</mat-label>
+          <span matTextPrefix>£&nbsp;</span>
+          <input matInput type="number" step="0.01" min="0" inputmode="decimal" formControlName="claimedAmount" class="num" />
+          <mat-hint>Your best estimate in pounds, up to 2 decimal places</mat-hint>
+          @if (form.controls.claimedAmount.hasError('decimals')) {
+            <mat-error>At most 2 decimal places</mat-error>
+          } @else if (form.controls.claimedAmount.invalid) {
+            <mat-error>Enter an amount greater than 0</mat-error>
+          }
+        </mat-form-field>
+      </div>
+    </section>
+
+    @if (error()) {
+      <p role="alert" class="alert"><mat-icon aria-hidden="true">error_outline</mat-icon>{{ error() }}</p>
+    }
+
+    <div class="footer">
+      @if (submitting()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Submitting your claim" />
+      }
+      <div class="footer-inner">
+        <span class="muted hint">You can add documents after you submit.</span>
+        <a mat-button routerLink="/claimant">Cancel</a>
+        <button mat-flat-button type="submit" [disabled]="submitting()">
+          {{ submitting() ? 'Submitting…' : 'Submit claim' }}
+        </button>
+      </div>
+    </div>
+  </form>
+</div>

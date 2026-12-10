@@ -1,0 +1,27 @@
+.narrow { max-width: 880px; }
+form { display: flex; flex-direction: column; gap: var(--app-space-4); }
+.step-title { display: flex; align-items: center; gap: var(--app-space-3); font-size: 16px; font-weight: 600; margin-bottom: var(--app-space-4); }
+.n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+  background: var(--app-color-primary-soft); color: var(--app-color-primary-strong); }
+.types { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--app-space-3); }
+.type { display: flex; align-items: center; gap: var(--app-space-3); padding: var(--app-space-4); cursor: pointer;
+  border: 1px solid var(--app-color-border-strong); border-radius: var(--app-radius-card); background: var(--app-color-surface);
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; }
+.type:hover { border-color: var(--app-color-primary-border); }
+.type.selected { border-color: var(--app-color-primary); background: var(--app-color-primary-soft); box-shadow: 0 0 0 1px var(--app-color-primary); }
+.icon { width: 44px; height: 44px; flex: none; border-radius: 10px; display: grid; place-items: center;
+  background: var(--app-color-neutral-bg); color: var(--app-color-neutral); }
+.selected .icon { background: var(--app-color-primary); color: #fff; }
+.text { flex: 1; display: flex; flex-direction: column; }
+.title { font-weight: 600; }
+.hint { font-size: 13px; color: var(--app-color-text-secondary); }
+.check { color: var(--app-color-text-secondary); }
+.selected .check { color: var(--app-color-primary); }
+.check-field { display: flex; align-items: center; min-height: 56px; margin-bottom: 22px; }
+.span2 { grid-column: span 2; }
+.amount { max-width: 320px; }
+.footer { position: sticky; bottom: var(--app-space-4); z-index: 2; overflow: hidden; background: rgba(255, 255, 255, 0.97);
+  border: 1px solid var(--app-color-border); border-radius: var(--app-radius-card); box-shadow: var(--app-shadow-md); backdrop-filter: blur(6px); }
+.footer-inner { display: flex; align-items: center; justify-content: flex-end; gap: var(--app-space-2); padding: var(--app-space-3) var(--app-space-5); }
+.footer .hint { margin-right: auto; font-size: 13px; }
+@media (max-width: 599.98px) { .span2 { grid-column: auto; } .footer .hint { display: none; } }

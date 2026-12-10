@@ -1,10 +1,11 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { GbpPipe } from '../../shared/gbp.pipe';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Subscription, exhaustMap, retry, take, takeWhile, throwError, timeout, timer } from 'rxjs';
@@ -13,7 +14,14 @@ import { ClaimsApiService } from '../../core/api/claims-api.service';
 import { saveBlob } from '../../shared/download';
 import { problemMessage } from '../../shared/problem';
 import { StatusChipComponent } from '../../shared/status-chip.component';
+import { PriorityBadgeComponent } from '../../shared/priority-badge.component';
+import { PageHeaderComponent } from '../../shared/page-header.component';
+import { SkeletonComponent } from '../../shared/skeleton.component';
 import { TimelineComponent } from '../../shared/timeline.component';
+import { ToastService } from '../../shared/toast.service';
+import { AgePipe, FileSizePipe, RelativeTimePipe } from '../../shared/format.pipes';
+import { CLAIM_TYPE_ICONS, initials, isOpenStatus } from '../../shared/format';
+import { fileIcon } from '../../shared/file-icon';
 
 export const POLL_INTERVAL_MS = 3000;
 export const MAX_POLLS = 20;
@@ -24,113 +32,17 @@ const ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
 @Component({
   selector: 'app-claim-detail',
   imports: [
-    RouterLink, GbpPipe, DatePipe, DecimalPipe, MatButtonModule, MatFormFieldModule, MatInputModule,
-    MatProgressBarModule, StatusChipComponent, TimelineComponent,
+    GbpPipe, DatePipe, AgePipe, FileSizePipe, RelativeTimePipe, MatButtonModule, MatFormFieldModule, MatIconModule,
+    MatInputModule, MatProgressBarModule, StatusChipComponent, PriorityBadgeComponent, PageHeaderComponent,
+    SkeletonComponent, TimelineComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <a mat-button routerLink="..">&larr; My claims</a>
-    @if (error()) {
-      <p role="alert" class="error">{{ error() }}</p>
-    }
-    @if (claim(); as c) {
-      <header class="head">
-        <h1>{{ c.summary.reference }}</h1>
-        <app-status-chip [status]="c.summary.status" />
-        <span class="priority">
-          @if (assessing()) {
-            Assessing your claim…
-          } @else if (c.summary.priority === 'Unassessed') {
-            Assessment is taking longer than expected
-          } @else {
-            Priority: {{ c.summary.priority }}
-          }
-        </span>
-      </header>
-      @if (assessing()) {
-        <mat-progress-bar mode="indeterminate" aria-label="Assessing your claim" />
-      }
-
-      <section>
-        <h2>Summary</h2>
-        <dl>
-          <dt>Type</dt><dd>{{ c.summary.type }} ({{ c.summary.market }})</dd>
-          <dt>Policy number</dt><dd>{{ c.policyNumber }}</dd>
-          <dt>Incident date</dt><dd>{{ c.incidentDate }}</dd>
-          <dt>Claimed amount</dt><dd>{{ c.summary.claimedAmount | gbp }}</dd>
-          @if (c.settledAmount !== null) {
-            <dt>Settled amount</dt><dd>{{ c.settledAmount | gbp }}</dd>
-          }
-          @if (c.decisionNotes) {
-            <dt>Decision notes</dt><dd>{{ c.decisionNotes }}</dd>
-          }
-          <dt>Description</dt><dd>{{ c.description }}</dd>
-          @if (c.motor; as m) {
-            <dt>Vehicle</dt><dd>{{ m.vehicleRegistration }}{{ m.thirdPartyInvolved ? ' (third party involved)' : '' }}</dd>
-          }
-          @if (c.property; as p) {
-            <dt>Property</dt><dd>{{ p.propertyAddress }} ({{ p.damageType }})</dd>
-          }
-        </dl>
-      </section>
-
-      @if (isOpen() && openRequests().length) {
-        <section>
-          <h2>Information requested</h2>
-          @for (r of openRequests(); track r.id) {
-            <div class="request">
-              <p><strong>{{ r.question }}</strong> <small>{{ r.requestedAt | date: 'medium' }}</small></p>
-              <mat-form-field class="full">
-                <mat-label>Your response</mat-label>
-                <textarea matInput rows="3" #ta></textarea>
-              </mat-form-field>
-              <button mat-flat-button type="button" [disabled]="busy() || !ta.value.trim()" (click)="respond(r, ta.value)">
-                Send response
-              </button>
-            </div>
-          }
-        </section>
-      }
-
-      <section>
-        <h2>Documents</h2>
-        <ul>
-          @for (d of c.documents; track d.id) {
-            <li>
-              <a href="#" (click)="download($event, d)">{{ d.fileName }}</a>
-              <small>({{ d.sizeBytes / 1024 | number: '1.0-0' }} KB)</small>
-            </li>
-          } @empty {
-            <li>No documents uploaded.</li>
-          }
-        </ul>
-        @if (isOpen()) {
-          <label>
-            Upload a document (PDF, JPEG or PNG, max 10 MB)
-            <input type="file" accept=".pdf,.jpg,.jpeg,.png" (change)="upload($event)" [disabled]="busy()" />
-          </label>
-        }
-      </section>
-
-      <section>
-        <h2>Timeline</h2>
-        <app-timeline [entries]="c.timeline" />
-      </section>
-    } @else if (!error()) {
-      <p>Loading…</p>
-    }
-  `,
-  styles: `
-    .head { display: flex; align-items: center; gap: 16px; }
-    .full { width: 100%; max-width: 520px; }
-    .error { color: #b71c1c; }
-    dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
-    dt { font-weight: 500; }
-    dd { margin: 0; }
-  `,
+  templateUrl: './claim-detail.component.html',
+  styleUrl: './claim-detail.component.scss',
 })
 export class ClaimDetailComponent {
   private readonly api = inject(ClaimsApiService);
+  private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
 
@@ -139,6 +51,8 @@ export class ClaimDetailComponent {
   private readonly pollError = signal<string | null>(null);
   protected readonly error = computed(() => this.actionError() ?? this.pollError());
   protected readonly busy = signal(false);
+  protected readonly dragOver = signal(false);
+  private readonly drafts = signal<Record<string, string>>({});
   private readonly pollExhausted = signal(false);
   private readonly pollFailed = signal(false);
 
@@ -146,13 +60,16 @@ export class ClaimDetailComponent {
     () => this.claim()?.summary.priority === 'Unassessed' && !this.pollExhausted() && !this.pollFailed(),
   );
   // UI convenience only (the server stays authoritative): a closed claim accepts no responses or documents.
-  protected readonly isOpen = computed(() => {
-    const status = this.claim()?.summary.status;
-    return status !== undefined && status !== 'Settled' && status !== 'Rejected';
-  });
+  protected readonly isOpen = computed(() => isOpenStatus(this.claim()?.summary.status));
   protected readonly openRequests = computed<InformationRequest[]>(
     () => this.claim()?.informationRequests.filter((r) => r.response === null && r.cancelledAt === null) ?? [],
   );
+  /** Answered requests, plus open ones while the claim is open (a closed claim offers no response box). */
+  protected readonly visibleRequests = computed<InformationRequest[]>(() => {
+    const all = this.claim()?.informationRequests ?? [];
+    const open = this.isOpen() ? this.openRequests() : [];
+    return [...open, ...all.filter((r) => r.response !== null)];
+  });
 
   private pollSub?: Subscription;
 
@@ -211,6 +128,15 @@ export class ClaimDetailComponent {
     if ((e as { status?: number }).status === 409) this.refetch();
   }
 
+  protected draft(requestId: string): string {
+    return this.drafts()[requestId] ?? '';
+  }
+
+  protected setDraft(requestId: string, event: Event): void {
+    const value = (event.target as HTMLTextAreaElement).value;
+    this.drafts.update((d) => ({ ...d, [requestId]: value }));
+  }
+
   protected respond(r: InformationRequest, text: string): void {
     if (!text.trim()) return;
     this.busy.set(true);
@@ -219,6 +145,8 @@ export class ClaimDetailComponent {
       next: (c) => {
         this.claim.set(c);
         this.busy.set(false);
+        this.drafts.update(({ [r.id]: _, ...rest }) => rest);
+        this.toast.success('Response sent');
       },
       error: (e) => this.fail(e),
     });
@@ -228,22 +156,39 @@ export class ClaimDetailComponent {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
+    this.uploadFile(file, () => (input.value = ''));
+  }
+
+  protected onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    if (!this.busy()) this.dragOver.set(true);
+  }
+
+  protected onDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.dragOver.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file && !this.busy()) this.uploadFile(file, () => undefined);
+  }
+
+  private uploadFile(file: File, reset: () => void): void {
     const problem = this.checkFile(file);
     if (problem) {
       this.actionError.set(problem);
-      input.value = '';
+      reset();
       return;
     }
     this.busy.set(true);
     this.actionError.set(null);
     this.api.upload(this.id, file).subscribe({
       next: () => {
-        input.value = '';
+        reset();
         this.busy.set(false);
+        this.toast.success('Document uploaded');
         this.refetch();
       },
       error: (e) => {
-        input.value = '';
+        reset();
         this.fail(e);
       },
     });
@@ -263,6 +208,18 @@ export class ClaimDetailComponent {
       next: (blob) => saveBlob(blob, d.fileName),
       error: (e) => this.actionError.set(problemMessage(e, 'Could not download the document.')),
     });
+  }
+
+  protected typeIcon(type: string): string {
+    return CLAIM_TYPE_ICONS[type] ?? 'description';
+  }
+
+  protected fileIcon(d: DocumentDto): string {
+    return fileIcon(d);
+  }
+
+  protected officerInitials(name: string): string {
+    return initials(name);
   }
 }
 
