@@ -1,4 +1,5 @@
 using System.Text;
+using Claims.Api.Claims;
 using System.Text.Json.Serialization;
 using Claims.Api.Auth;
 using Claims.Domain;
@@ -17,6 +18,7 @@ var connectionString = builder.Configuration.GetConnectionString("Claims")
 builder.Services.AddDbContext<ClaimsDbContext>(o => o.UseSqlite(connectionString));
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<Claims.Api.Errors.DomainExceptionHandler>();
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddOptions<JwtSettings>().Bind(builder.Configuration.GetSection("Jwt"))
@@ -68,11 +70,13 @@ await using (var scope = app.Services.CreateAsyncScope())
         scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow());
 }
 
+app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapAuthEndpoints();
+app.MapClaimantEndpoints();
 
 app.Run();
 
