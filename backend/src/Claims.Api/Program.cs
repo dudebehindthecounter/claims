@@ -115,6 +115,7 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new HealthDto("ok")))
     .WithName("GetHealth").WithTags("Health").Produces<HealthDto>().AllowAnonymous();
+// OpenAPI and Scalar are exposed unconditionally for the demo; gate them behind IsDevelopment() in production.
 app.MapOpenApi();
 app.MapScalarApiReference();
 app.MapAuthEndpoints();

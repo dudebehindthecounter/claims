@@ -34,6 +34,16 @@ public static class OpenApiSetup
                 return Task.CompletedTask;
             });
 
+            // .NET 10 types numbers as number-or-string with a regex pattern (to allow quoted numbers); the API only ever emits plain numbers.
+            options.AddSchemaTransformer((schema, context, _) =>
+            {
+                var type = Nullable.GetUnderlyingType(context.JsonTypeInfo.Type) ?? context.JsonTypeInfo.Type;
+                if (!IsNumeric(type) || schema.Type is not { } t) return Task.CompletedTask;
+                schema.Type = t & ~JsonSchemaType.String;
+                schema.Pattern = null;
+                return Task.CompletedTask;
+            });
+
             // Secured operations (authorize metadata, not anonymous) reference the bearer scheme.
             options.AddOperationTransformer((operation, context, _) =>
             {
@@ -64,4 +74,8 @@ public static class OpenApiSetup
                 return Task.CompletedTask;
             });
         });
+
+    private static bool IsNumeric(Type t) => Type.GetTypeCode(t) is TypeCode.Decimal or TypeCode.Double or TypeCode.Single
+        or TypeCode.Int16 or TypeCode.Int32 or TypeCode.Int64 or TypeCode.UInt16 or TypeCode.UInt32 or TypeCode.UInt64
+        or TypeCode.Byte or TypeCode.SByte;
 }
