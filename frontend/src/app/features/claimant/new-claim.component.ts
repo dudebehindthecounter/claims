@@ -9,18 +9,11 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { ClaimsApiService } from '../../core/api/claims-api.service';
 import { ClaimType, Market, PropertyDamageType, SubmitClaimRequest } from '../../core/api/api-types';
+import { moneyValidator } from '../../shared/money';
 import { problemMessage } from '../../shared/problem';
 
 export const MARKETS: Market[] = ['UK', 'IE', 'FR', 'DE', 'ES', 'NL'];
 export const DAMAGE_TYPES: PropertyDamageType[] = ['Fire', 'Flood', 'Theft', 'Storm', 'Other'];
-
-/** Positive amount with at most 2 decimal places. */
-export function moneyValidator(control: AbstractControl): ValidationErrors | null {
-  const v = control.value as number | null;
-  if (v === null || v === undefined || (v as unknown) === '') return null; // `required` handles empty
-  if (!(v > 0)) return { positive: true };
-  return /^\d+(\.\d{1,2})?$/.test(String(v)) ? null : { decimals: true };
-}
 
 function todayIso(): string {
   const d = new Date();
