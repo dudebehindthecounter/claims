@@ -19,6 +19,8 @@ public class ClaimsApiFactory : WebApplicationFactory<Program>
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
+    public const string TestSigningKey = "test-only-signing-key-not-a-secret-0123456789";
+
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"claims-test-{Guid.NewGuid()}.db");
     private readonly string _documentsPath = Path.Combine(Path.GetTempPath(), $"claims-docs-{Guid.NewGuid()}");
 
@@ -34,6 +36,8 @@ public class ClaimsApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Seed:SampleClaims", "false");
         builder.UseSetting("ConnectionStrings:Claims", $"Data Source={_dbPath}");
         builder.UseSetting("Documents:StoragePath", _documentsPath);
+        // appsettings.json carries no signing key (it comes from user-secrets or Jwt__SigningKey), so tests supply their own.
+        builder.UseSetting("Jwt:SigningKey", TestSigningKey);
         builder.ConfigureServices(s => s.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock)));
     }
 

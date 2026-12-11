@@ -19,6 +19,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Environment.IsEnvironment("ServiceBus"))
+{
+    // CreateBuilder reads user-secrets only in Development. The ServiceBus environment is also a local run, so read them
+    // here too, then re-add environment variables and the command line so they still take precedence.
+    builder.Configuration.AddUserSecrets<Program>(optional: true);
+    builder.Configuration.AddEnvironmentVariables();
+    builder.Configuration.AddCommandLine(args);
+}
 
 builder.Services.TryAddSingleton(TimeProvider.System);
 var connectionString = builder.Configuration.GetConnectionString("Claims")
@@ -30,9 +38,12 @@ builder.Services.AddClaimsOpenApi();
 builder.Services.AddExceptionHandler<Claims.Api.Errors.DomainExceptionHandler>();
 builder.Services.AddHttpContextAccessor();
 
-builder.Services.AddOptions<JwtSettings>().Bind(builder.Configuration.GetSection("Jwt"))
-    .Validate(s => Encoding.UTF8.GetByteCount(s.SigningKey) >= 32, "Jwt:SigningKey must be at least 32 bytes.")
-    .ValidateOnStart();
+var jwtOptions = builder.Services.AddOptions<JwtSettings>().Bind(builder.Configuration.GetSection("Jwt"))
+    .Validate(s => Encoding.UTF8.GetByteCount(s.SigningKey) >= 32,
+        "Jwt:SigningKey is missing or shorter than 32 bytes. It is not in appsettings.json: set it with " +
+        "`dotnet user-secrets set Jwt:SigningKey <key> --project backend/src/Claims.Api` or the environment variable Jwt__SigningKey.");
+// The build-time OpenAPI export starts the host but issues no tokens, so a clean clone builds without a key.
+if (!BuildContext.IsOpenApiGeneration) jwtOptions.ValidateOnStart();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddSingleton<Claims.Api.Infrastructure.Documents.DocumentStorage>();

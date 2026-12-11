@@ -93,6 +93,31 @@ public class AuthTests : IClassFixture<ClaimsApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
     }
 
+    [Fact]
+    public void Committed_appsettings_carry_no_signing_key()
+    {
+        // The API's appsettings*.json files are copied next to the test assembly.
+        var files = Directory.GetFiles(AppContext.BaseDirectory, "appsettings*.json");
+        Assert.NotEmpty(files);
+        foreach (var file in files)
+        {
+            using var json = JsonDocument.Parse(File.ReadAllText(file));
+            var hasKey = json.RootElement.TryGetProperty("Jwt", out var jwt) && jwt.TryGetProperty("SigningKey", out _);
+            Assert.False(hasKey, $"{Path.GetFileName(file)} must not contain Jwt:SigningKey (use user-secrets or Jwt__SigningKey).");
+        }
+    }
+
+    [Fact]
+    public void Startup_fails_with_a_clear_message_when_the_signing_key_is_missing()
+    {
+        using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("Jwt:SigningKey", ""));
+
+        var e = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        Assert.Contains("Jwt:SigningKey is missing", e.ToString());
+        Assert.Contains("user-secrets", e.ToString());
+    }
+
     private WebApplicationFactory<Program> WithClock(TimeProvider clock) =>
         _factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.Replace(ServiceDescriptor.Singleton(clock))));
 

@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Jwt:SigningKey and a real Service Bus connection string go in user-secrets or environment variables, never in appsettings*.json. -->
+    <UserSecretsId>claims-api-3f6b2a9e-5c1d-4e8a-9b7f-0d2c4a6e8f10</UserSecretsId>
     <!-- Build-time contract export: docs/openapi.json at the repo root (consumed by the frontend type generator). -->
     <OpenApiGenerateDocumentsOnBuild>true</OpenApiGenerateDocumentsOnBuild>
     <OpenApiDocumentsDirectory>../../../docs</OpenApiDocumentsDirectory>
