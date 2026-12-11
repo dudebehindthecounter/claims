@@ -26,6 +26,14 @@ More detail: [Architecture](docs/ARCHITECTURE.md), [API](docs/API.md), [Decision
 
 Open two terminals (PowerShell or any shell) at the repository root.
 
+Once per machine, set the JWT signing key (any string of 32 bytes or more). It is deliberately not in `appsettings.json`, and the API refuses to start without it:
+
+```powershell
+dotnet user-secrets set Jwt:SigningKey "$([guid]::NewGuid())$([guid]::NewGuid())" --project backend/src/Claims.Api
+```
+
+Instead of user-secrets you can set the environment variable `Jwt__SigningKey`. User-secrets are read in the Development (default) and ServiceBus environments.
+
 Terminal 1, the API (http://localhost:5080):
 
 ```powershell
@@ -62,7 +70,7 @@ npx ng test --watch=false
 npx ng build
 ```
 
-Backend tests (xUnit) cover the domain state machine, persistence and the outbox, every API route, the event pipeline, concurrency retries, the dependency rule (architecture test), the Service Bus mapper and options validation, and the OpenAPI document. They all use the in-memory transport and a temporary SQLite file; none need Docker. Building the API regenerates `docs/openapi.json`.
+Backend tests (xUnit) cover the domain state machine, persistence and the outbox, every API route, the event pipeline, concurrency retries, the dependency rule (architecture test), the Service Bus mapper and options validation, and the OpenAPI document. All but one use the in-memory transport and a temporary SQLite file, need no Docker and supply their own test signing key. The exception is `ServiceBusDeadLetterTests`, which starts the Service Bus emulator with Testcontainers, using `servicebus-emulator/Config.json`. It checks that a message whose handler always fails is dead-lettered after 10 deliveries. It is skipped when no Docker engine is found. Set `CLAIMS_REQUIRE_DOCKER=1` (for example in CI) to make it run, and fail if Docker is missing. Building the API regenerates `docs/openapi.json`.
 
 To regenerate the frontend types after an API change: `cd frontend; npm run gen:api`.
 
@@ -81,7 +89,7 @@ Message mapping: `MessageId` = event id (duplicate detection), `SessionId` = cla
 
 **Verified**
 
-- Backend suite: `dotnet test backend/Claims.slnx` gave 109 passed, 0 failed, three runs in a row in the working tree after the architect-review fixes (99 before them, from a fresh clone of the earlier final commit; 89 before the final review fix wave).
+- Backend suite: `dotnet test backend/Claims.slnx` gave 111 passed, 1 skipped (the Docker-only dead-letter test), 0 failed after the scoring-gap fixes (AI journal entry 26). Before that it gave 109 passed, 0 failed, three runs in a row in the working tree after the architect-review fixes (99 before them, from a fresh clone of the earlier final commit; 89 before the final review fix wave).
 - Frontend suite: `npx ng test --watch=false` gave 48 passed in 15 files, and `npx ng build` succeeded within the 500 kB initial budget (317.22 kB initial; login and the shell are lazy-loaded) after the frontend polish (entry 25 in the AI journal). Before the polish it gave 32 passed in 11 files (re-run after the architect-review fixes, which did not change the API contract: `npm run gen:api` produced no diff. Earlier, from a fresh clone of the previous final commit after `npm ci`; building the API and running `npm run gen:api` there left the clone with no changes). The run steps above were followed from an earlier clean clone (before the final fix wave): the API started, seeded and answered `/health`, login and `/scalar/v1`, and `ng serve` served the app (on alternative ports because 5080 and 4200 were in use on the dev machine).
 - API flows exercised over HTTP against the running API: login, submit, async triage, pickup, request information, respond, settle, reserve and liability movement, document upload rejection.
 - Browser smoke check of the running app: login, claimant list, detail and new-claim form, officer queue ordering, pickup, officer detail actions and the dashboard. This found and fixed three issues (money shown as USD instead of GBP, the notification badge overlapping the user name, raw status names on the dashboard).
@@ -89,7 +97,7 @@ Message mapping: `MessageId` = event id (duplicate detection), `SessionId` = cla
 
 **Not verified**
 
-- The **Service Bus path end to end.** It is compiled and unit-tested (mapper, serializer, options validation, handler filter), but there is no Docker or Azure namespace on the development machine. `servicebus-emulator/Config.json` was written from memory of the emulator schema and must be validated against the emulator documentation before the first run. Both subscriptions dead-letter expired messages (`DeadLetteringOnMessageExpiration: true`) rather than dropping them. Dead-lettering and session behaviour have not been observed.
+- The **Service Bus path end to end.** It is compiled and unit-tested (mapper, serializer, options validation, handler filter), but there is no Docker or Azure namespace on the development machine. `servicebus-emulator/Config.json` was written from memory of the emulator schema and must be validated against the emulator documentation before the first run. Both subscriptions dead-letter expired messages (`DeadLetteringOnMessageExpiration: true`) rather than dropping them. Dead-lettering and session behaviour have not been observed. `ServiceBusDeadLetterTests` now covers dead-lettering against the emulator and would also validate `Config.json`, but it has only been run without Docker (skipped, and when forced it fails with `DockerUnavailableException`). It still has to pass on a machine with Docker.
 - A full browser click-through of every action: respond, upload and download of documents, settle and reject from the UI, and marking a notification read.
 - The Scalar UI at `/scalar/v1` was not opened (the OpenAPI document it renders is tested).
 
