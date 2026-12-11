@@ -24,7 +24,7 @@ For the 30 to 60 minute session. Follows the challenge's format: presentation an
   - **Async processing:** show the sequence diagram. Outbox to avoid dual writes; at-least-once delivery; idempotent consumers; the UI shows "Assessing" and polls.
 - State machine diagram: rules live in `Claim.cs`. The boundary test: if a product owner could change it, it is a domain rule.
 - Layer view: Clean Architecture, lite, enforced by a test. Why no CQRS handlers.
-- Service Bus instead of Kafka: a deliberate deviation from the brief, I will say so up front. Sessions, subscriptions, dead-lettering and duplicate detection, against no replay. Contained behind `IMessageTransport`. Be honest that it was not run end to end.
+- Service Bus instead of Kafka: a deliberate deviation from the brief, I will say so up front. Sessions, subscriptions, dead-lettering and duplicate detection, against no replay. Contained behind `IMessageTransport`. ARCHITECTURE section 6 maps each Kafka concept onto Service Bus. Be honest that it was not run end to end: the emulator-backed dead-letter test exists but has only been skipped (no Docker on the dev machine).
 
 ### 1c. Live demo (10 min), the end-to-end flow
 
@@ -56,13 +56,13 @@ If something fails live: the claim detail and queue are authoritative, a 409 sho
 
 In rough priority order.
 
-1. **Verify and test the Service Bus path**: validate the emulator `Config.json`, run end to end, add Testcontainers (or CI emulator) tests for dead-lettering and sessions. Add backoff for transient handler failures (today a failure is abandoned and redelivered at once, so a short database outage can burn all 10 deliveries), dead-letter non-transient errors immediately with a reason, and monitor and alert on the dead-letter queue with a replay runbook.
+1. **Verify and test the Service Bus path**: run `ServiceBusDeadLetterTests` (Testcontainers) on a machine with Docker, which also validates the emulator `Config.json`; run it in CI with `CLAIMS_REQUIRE_DOCKER=1`; add a session-ordering test; run end to end. Add backoff for transient handler failures (today a failure is abandoned and redelivered at once, so a short database outage can burn all 10 deliveries), dead-letter non-transient errors immediately with a reason, and monitor and alert on the dead-letter queue with a replay runbook.
 2. **Real identity provider** (Entra ID / OIDC), roles from claims, remove the demo login.
 3. **Postgres and EF migrations** instead of SQLite and `EnsureCreated`.
 4. **Push instead of polling**: SSE or SignalR fed by the same event handlers.
 5. **Reassignment and a manager role**, with a team lead view and permissions; workload balancing suggestions.
 6. **FX and multi-currency**: a `Money(minor, currency)` value object and a currency per amount (five of the six markets are EUR), a rates source, and reporting-currency conversion with an FX rate snapshot as of the report date, stored with the report. Move the "£" summary formatting out of the domain events.
-7. **Managed identity** for Service Bus instead of connection strings; secrets in a vault.
+7. **Managed identity** for Service Bus instead of connection strings; the JWT signing key (already out of committed config, ADR 15) read from Key Vault.
 8. **Split notifications out** along the existing event seam, then triage; introduce `Claims.Application` and `Claims.Infrastructure` projects when a second host needs the use cases (ADR 10).
 9. **Documents:** blob storage, virus scanning, retention, signed download URLs.
 10. **Outbox hardening:** per-claim blocking instead of the global stop (a failing row should hold back only its own claim), parking of poison rows after N attempts, an insertion-sequence column for causal ordering, row leasing for multiple relays, metrics and alerts on outbox lag and dead-letter counts. Then make in-memory publish synchronous together with per-claim blocking and parking of failing rows; then the startup sweep can go.

@@ -26,7 +26,7 @@
     - We have no need for log replay or very high throughput.
     - It is a managed service on Azure.
 
-    The trade-off: no long-retention replay, and the code is tied to the broker. This is contained behind `IMessageTransport`, so a Kafka transport is a single new class.
+    The trade-off: no long-retention replay, and the code is tied to the broker. This is contained behind `IMessageTransport`, so a Kafka transport is a single new class. ARCHITECTURE section 6 maps each Kafka concept onto its Service Bus counterpart.
 14. **Single tenant: one insurer.** The brief describes a centralised platform for one regional insurer, so there is no tenant boundary: no `TenantId`, no per-tenant query filters, and claim references are unique across the whole system. **Market** is a field on each claim used for filtering and liability breakdowns. It is not an isolation boundary, and every officer can work every market (Assumption 3). The only data isolation is per claimant: a claimant sees only their own claims, documents and notifications (ADR 13).
     - *Revisit when:* the platform is offered to several unrelated insurers. That would need a `TenantId` on `Claim`, `User`, `Document` and `Notification`, the tenant taken from the token, EF global query filters, references unique per tenant, and the tenant carried on outbox messages. Restricting officers to their own markets is a different need: it is a permission rule (a market claim on the officer, checked in the queue query and in pickup), not tenancy.
 
@@ -59,7 +59,7 @@ Each record: context, decision, consequences. The assumptions above are the prod
 ### ADR 4. Demo JWT authentication
 
 - **Context:** The challenge needs role-based experiences, not an identity product.
-- **Decision:** Login by email only, for four seeded users; the API signs an HS256 JWT with `sub`, `email`, `name` and `role`. The key is in `appsettings.json` and is demo-only. Token lifetime is validated against the DI `TimeProvider` (so tests can move the clock) and fails closed if `exp` or `nbf` is missing. Only HS256 is accepted.
+- **Decision:** Login by email only, for four seeded users; the API signs an HS256 JWT with `sub`, `email`, `name` and `role`. The signing key is not committed: it comes from user-secrets or `Jwt__SigningKey` (ADR 15). Token lifetime is validated against the DI `TimeProvider` (so tests can move the clock) and fails closed if `exp` or `nbf` is missing. Only HS256 is accepted.
 - **Consequences:** Trivially demoable and testable. Anyone can log in as anyone. Not secure.
 - **Revisit when:** real use. Entra ID or another OIDC provider, roles from groups or claims, signing keys from a vault.
 
@@ -74,8 +74,8 @@ Each record: context, decision, consequences. The assumptions above are the prod
 
 - **Context:** No Docker or Azure on the development machine, and every automated test must run anywhere.
 - **Decision:** `IMessageTransport` with two implementations selected by `Messaging:Transport`: `InMemory` (default, an in-process channel) and `ServiceBus`. The outbox, dispatcher and handlers are identical for both.
-- **Consequences:** The whole pipeline is tested without a broker. The in-memory transport has weaker guarantees (see ADR 11) and the Service Bus path is not verified end to end (README).
-- **Revisit when:** Testcontainers or a CI Service Bus emulator is available, to test the real transport.
+- **Consequences:** The whole pipeline is tested without a broker. The in-memory transport has weaker guarantees (see ADR 11). One test, `ServiceBusDeadLetterTests`, exercises the real transport: it starts the emulator with Testcontainers, using the repository's `Config.json`. Docker is still optional, so that test is a `[DockerFact]`: skipped when no Docker engine is found, and forced (failing if Docker is missing) with `CLAIMS_REQUIRE_DOCKER=1`. It has not yet run against a live emulator, so the Service Bus path is still not verified end to end (README).
+- **Revisit when:** a CI pipeline with Docker exists. Run it there with `CLAIMS_REQUIRE_DOCKER=1`, so that a skip cannot hide a regression, and add a session-ordering test.
 
 ### ADR 7. Azure Service Bus rather than Kafka
 
@@ -89,7 +89,8 @@ Extends Assumption 13 (the deliberate deviation from the brief).
   - **What Kafka does better:** long retention and replay (rebuilding a read model or a new consumer from history), very high throughput, a larger ecosystem. None is needed here.
 - **Consequences:** Less plumbing. Cost: no replay, and coupling to Azure. The coupling is contained behind `IMessageTransport` plus the mapper and the consumer service.
 - **How to switch back to Kafka:** implement `IMessageTransport` for a Kafka producer (key = claim id, so partition order per claim), run one consumer group per current subscription that calls `EventDispatcher.DispatchAsync(envelope, ct, onlyHandler: ...)`, handle retries and a dead-letter topic yourself, and add a `Messaging:Transport` case in `Program.cs`. The outbox, dispatcher, handlers and idempotency markers do not change.
-- **Status:** compiled and unit-tested but never run against a broker (README "not verified").
+- **Kafka concept mapping:** ARCHITECTURE section 6 ("Kafka concepts mapped to this design") covers topic, consumer group, partition key, offsets, retry and dead-letter topics, idempotence and replay, one by one.
+- **Status:** compiled and unit-tested. Dead-lettering after 10 deliveries has an emulator-backed test (ADR 6) that has not yet run with Docker, so the path has never run against a live broker (README "not verified").
 
 ### ADR 8. Idempotent consumers
 
@@ -145,6 +146,13 @@ Records the boundary test in the Architecture section above.
 - **Decision:** The read side shapes the response by caller (`ClaimQueries`): for a claimant the summary's `reserve` is `null`, `ReserveAdjusted` timeline entries are omitted and the `ClaimTriaged` entry reads "Claim assessed". Officers get the full internal view. The stored timeline keeps the internal wording; only the mapping differs.
 - **Consequences:** `ClaimSummaryDto.reserve` is nullable in the contract. A future claimant-facing event must be checked against this rule in the same place.
 
+### ADR 15. Secrets come from user-secrets or the environment, never from committed config
+
+- **Context:** A scoring pass flagged the JWT signing key committed in `appsettings.json`. Even a demo key teaches the wrong habit, and it is easy to carry into a real deployment, where anyone holding the repository could forge tokens for any role (AI journal entry 26).
+- **Decision:** `appsettings*.json` holds no secrets. `Jwt:SigningKey` comes from `dotnet user-secrets` (the API project has a `UserSecretsId`) or from the environment variable `Jwt__SigningKey`. The same applies to a real Service Bus connection string. `CreateBuilder` reads user-secrets only in Development, so `Program.cs` also reads them in the local `ServiceBus` environment, then re-adds environment variables and the command line so those still win. A missing key or one shorter than 32 bytes fails startup, and the message names both ways to set it. The build-time OpenAPI export skips that check, because it issues no tokens, so a clean clone builds without any secret. Tests set their own key in `ClaimsApiFactory`.
+- **Consequences:** Every first run needs one `user-secrets` command (README "Run"). Two tests guard the rule: `Committed_appsettings_carry_no_signing_key` and `Startup_fails_with_a_clear_message_when_the_signing_key_is_missing`. Rejected alternatives: committing a placeholder key, which would only move the problem, and generating a random key at startup, which would silently invalidate every token on restart and hide misconfiguration in a multi-instance deployment.
+- **Revisit when:** deployed. Read the key from Key Vault (or replace HS256 with an identity provider's signing keys, ADR 4), and use managed identity for Service Bus instead of a connection string.
+
 ## Known limitations and deferred review findings
 
 Things found in review or knowingly left out, none blocking the demo:
@@ -153,5 +161,6 @@ Things found in review or knowingly left out, none blocking the demo:
 - Domain: submit does not validate that enum values are defined (the JSON layer already rejects unknown strings and integers); the incident-date check uses the UTC date.
 - API: the JWT 401 challenge has an empty body; login email match is case-sensitive; `CurrentUser` would throw (500) on an unauthenticated route; queue filters, paging and invalid `assigned` have thin test coverage; the OpenAPI document does not list 400 on the queue; the OpenAPI document and Scalar UI are exposed unconditionally (gate behind `IsDevelopment()` in production).
 - Documents: request-size attributes may be a no-op for minimal APIs (our own 400 fires first, the framework default still bounds the body); a partial file can remain if the copy fails mid-way; the form is buffered before the ownership check; no `nosniff` header; files are on local disk with no virus scan.
-- Frontend: late poll responses can overwrite fresher data, queue loads have no cancellation, no `en-GB` locale data is registered (relies on fallback), and the initial bundle (about 489 kB) is close to the 500 kB budget.
-- Tests: no assertions for settle/reject rules on boundary SLA days or 30-day exclusion with data; the Service Bus path has no integration test (README).
+- Frontend: late poll responses can overwrite fresher data, and queue loads have no cancellation. (`en-GB` locale data is now registered, and the initial bundle is about 317 kB after lazy-loading, AI journal entry 25.)
+- Tests: no assertions for settle/reject rules on boundary SLA days or 30-day exclusion with data. The one Service Bus integration test (dead-lettering, ADR 6) has not yet run against a live emulator; there is no session-ordering test and no CI pipeline that would run it with `CLAIMS_REQUIRE_DOCKER=1`. Reading user-secrets in the `ServiceBus` environment (ADR 15) is not covered by a test.
+- Startup: when the signing key is missing, the startup block (database creation, seeding, triage sweep) runs before `ValidateOnStart` fails, so a misconfigured first start still creates `App_Data/claims.db`. This is harmless, because the next start reuses it.

@@ -257,6 +257,18 @@ These were not journaled one by one at the time; this entry collects them. Each 
 - **Evidence:** With the key removed and no test key yet, the existing auth tests failed with the new validation message, which shows the key really was gone. After the fix: `dotnet test backend/Claims.slnx --artifacts-path <scratch>` gave 111 passed, 1 skipped, 0 failed, with no build warnings. The skipped test is the dead-letter test, because this machine has no Docker. Forced with `CLAIMS_REQUIRE_DOCKER=1`, it failed with `DockerUnavailableException`, which shows it really tries to start the container. **Not verified:** the dead-letter test has not yet passed against a running emulator, so it must be run on a machine with Docker before it can be called green. `docs/openapi.json` was unchanged by the build.
 - **My note:** I asked for the claims to be checked against the code first, because a scoring pass can be wrong too, and I did not want fixes for problems that did not exist. I chose a fail-fast missing key over a committed default, and accepted that every first run now needs one `user-secrets` command.
 
+## 27. Gap audit after the scoring-gap fixes; decisions updated
+
+- **Prompt:** "Any gaps in tests, code, or docs? Update the decision made according to the changes made in response to the feedback received."
+- **Accepted:**
+  - *Stale decisions fixed.* ADR 4 still said the key was in `appsettings.json`. ADR 6 and ADR 7 still said there was no broker test. Assumption 13 did not point to the Kafka mapping. All are updated. New ADR 15 records the secrets decision with its rejected alternatives: a committed placeholder, and a random key at startup.
+  - *Stale limitations fixed.* DECISIONS "Known limitations" still said `en-GB` locale data was not registered and that the bundle was 489 kB (both fixed in entry 25). It now lists the real test gaps: the dead-letter test has never run with Docker, there is no session-ordering test, there is no CI to force it, and the user-secrets path in the ServiceBus environment is untested.
+  - *WALKTHROUGH.* The Service Bus talk track and future-work items 1 and 7 now match what exists.
+  - *Real-run check.* The built API was started outside the test host, as described under Evidence.
+- **Challenged or overridden:** I did not add a test for user-secrets loading in the ServiceBus environment. It would need either a live broker connection string in the test host or writing to the machine's secret store. It is listed as not verified instead. A missing key still lets the startup block create the database before failing. This is recorded as a limitation, not changed.
+- **Reasoning:** The decisions file is graded alongside the code, and three of its records contradicted the code after entry 26.
+- **Evidence:** In the Production environment from the built DLL: without a key, the process exited with `OptionsValidationException: Jwt:SigningKey is missing...`. With `Jwt__SigningKey`, `/health` returned `{"status":"ok"}` and `POST /api/auth/login` returned a token. Backend suite: see the Process section.
+
 ## Process
 
 How the work was run, so the panel can see how AI was directed rather than just what it produced.
